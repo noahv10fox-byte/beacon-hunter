@@ -256,3 +256,58 @@ def test_bad_ack_file_is_a_clean_error(tmp_path):
     assert res.exit_code != 0
     assert "not valid JSON" in res.output
     assert "Traceback" not in res.output
+
+
+# --- explain / ndjson -------------------------------------------------------
+
+
+def _analyze_json(tmp_path, name="f.json"):
+    csv = _csv(tmp_path / f"{name}.csv")
+    out = tmp_path / name
+    CliRunner().invoke(
+        main,
+        ["analyze", csv, "-f", "json", "-o", str(out), "--min-score", "0", "--fail-on", "none"],
+    )
+    return out
+
+
+def test_explain_shows_contributions_and_counterfactual(tmp_path):
+    findings = _analyze_json(tmp_path)
+    res = CliRunner().invoke(main, ["explain", str(findings)])
+    assert res.exit_code == 0, res.output
+    text = " ".join(res.output.split())
+    assert "score=" in text
+    assert "Signal contributions" in text
+    assert "fingerprint=" in text
+    assert "Counterfactual" in text
+
+
+def test_explain_unknown_id_fails_cleanly(tmp_path):
+    findings = _analyze_json(tmp_path)
+    res = CliRunner().invoke(main, ["explain", str(findings), "--id", "BH-9999"])
+    assert res.exit_code != 0
+    assert "not found" in res.output
+    assert "Traceback" not in res.output
+
+
+def test_ndjson_output_is_one_object_per_line(tmp_path):
+    csv = _csv(tmp_path / "nd.csv")
+    out = tmp_path / "findings.ndjson"
+    res = CliRunner().invoke(
+        main,
+        ["analyze", csv, "-f", "ndjson", "-o", str(out), "--min-score", "0", "--fail-on", "none"],
+    )
+    assert res.exit_code == 0, res.output
+    lines = [line for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    assert record["dst"] == "evil.example.com"
+    assert record["fingerprint"]
+
+
+def test_report_can_emit_ndjson(tmp_path):
+    findings = _analyze_json(tmp_path, name="src.json")
+    out = tmp_path / "rendered.ndjson"
+    res = CliRunner().invoke(main, ["report", str(findings), "-f", "ndjson", "-o", str(out)])
+    assert res.exit_code == 0, res.output
+    assert json.loads(out.read_text(encoding="utf-8").splitlines()[0])["dst"] == "evil.example.com"

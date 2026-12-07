@@ -36,6 +36,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Config validation**: `config-check` prints effective settings and fails on unknown keys or out-of-range values.
 - **Triage workflow**: stable finding fingerprints plus `--ack-file` to hide already-triaged noise while keeping the CI gate meaningful.
 - **Observability**: `--metrics-out` writes Prometheus textfile metrics (findings by confidence, top score, suppressed count) for Grafana/alerting without any network code.
+- **Explainable scoring**: `explain` prints the per-signal contribution points, ATT&CK tags and a counterfactual ("if allowlisted, score ~24"), so a reviewer can challenge the model instead of trusting a number.
 
 ## Install
 
@@ -105,6 +106,12 @@ beacon-hunter analyze ./logs/proxy.csv --metrics-out /var/lib/node_exporter/text
 
 # Re-render a saved JSON report into any format without re-running detection
 beacon-hunter report findings.json -f html -o report.html
+
+# Explain why a finding scored what it scored (per-signal points + counterfactual)
+beacon-hunter explain findings.json --id BH-0003
+
+# NDJSON (one finding per line) for SIEM/shipper pipelines
+beacon-hunter analyze ./logs/proxy.csv -f ndjson -o findings.ndjson
 
 # Build a baseline from historical telemetry
 beacon-hunter baseline ./logs/clean.csv --format csv -o baseline.json

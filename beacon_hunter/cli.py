@@ -27,6 +27,7 @@ from beacon_hunter.ingest.base import Event, normalize_events, parse_ts
 from beacon_hunter.ingest.csv_ingest import COLUMN_ALIASES, _find_col, event_from_row, parse_csv, to_port
 from beacon_hunter.ingest.json_ingest import parse_json
 from beacon_hunter.ingest.zeek_ingest import parse_zeek, parse_zeek_dns
+from beacon_hunter.mitre import techniques_for
 from beacon_hunter.reporting.console import print_findings
 from beacon_hunter.reporting.csv_report import write_csv
 from beacon_hunter.reporting.dns_report import write_dns_json
@@ -34,10 +35,11 @@ from beacon_hunter.reporting.html_report import write_html
 from beacon_hunter.reporting.json_report import write_json
 from beacon_hunter.reporting.markdown_report import write_markdown
 from beacon_hunter.reporting.metrics import write_prometheus
+from beacon_hunter.reporting.ndjson_report import write_ndjson
 from beacon_hunter.reporting.sarif import write_sarif
 from beacon_hunter.safe import clean
 from beacon_hunter.stream import LineTailer
-from beacon_hunter.suppress import is_suppressed, load_suppressions
+from beacon_hunter.suppress import fingerprint_of, is_suppressed, load_suppressions
 
 console = Console()
 
@@ -242,6 +244,10 @@ def _write_report(
         out_path = output or "findings.csv"
         write_csv(findings, out_path, min_score=min_score)
         console.print(f"[green]CSV report written to {out_path}[/green]")
+    elif fmt == "ndjson":
+        out_path = output or "findings.ndjson"
+        write_ndjson(findings, out_path, min_score=min_score)
+        console.print(f"[green]NDJSON report written to {out_path}[/green]")
     else:
         print_findings(findings, min_score=min_score, limit=limit)
 
@@ -290,7 +296,7 @@ def main():
 @click.option(
     "-f",
     "--output-format",
-    type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]),
+    type=click.Choice(["table", "json", "ndjson", "sarif", "html", "markdown", "csv"]),
     default="table",
 )
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
@@ -716,31 +722,22 @@ def selftest():
     sys.exit(0)
 
 
-@main.command("report")
-@click.argument("input", type=click.Path(exists=True, dir_okay=False))
-@click.option(
-    "-f",
-    "--output-format",
-    type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]),
-    default="html",
-)
-@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
-@click.option("--min-score", type=int, default=0)
-def report_cmd(input, output_format, output, min_score):
-    """Re-render a saved findings JSON into another format (no re-detection)."""
+def _read_findings_file(input_path: str) -> List[Finding]:
+    """Load a saved findings JSON with size and shape validation."""
     max_bytes = 256 * 1024 * 1024
     try:
-        size = Path(input).stat().st_size
+        size = Path(input_path).stat().st_size
     except OSError as exc:
-        raise click.ClickException(f"Could not read findings file {input}: {exc}") from exc
+        raise click.ClickException(f"Could not read findings file {input_path}: {exc}") from exc
     if size > max_bytes:
         raise click.ClickException(
-            f"Findings file {input} is {size / (1024 * 1024):.0f} MiB; refusing to load more than 256 MiB."
+            f"Findings file {input_path} is {size / (1024 * 1024):.0f} MiB; "
+            "refusing to load more than 256 MiB."
         )
     try:
-        data = json.loads(Path(input).read_text(encoding="utf-8"))
+        data = json.loads(Path(input_path).read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
-        raise click.ClickException(f"Could not read findings file {input}: {exc}") from exc
+        raise click.ClickException(f"Could not read findings file {input_path}: {exc}") from exc
     if isinstance(data, dict) and isinstance(data.get("findings"), list):
         items = data["findings"]
     elif isinstance(data, list):
@@ -749,8 +746,91 @@ def report_cmd(input, output_format, output, min_score):
         raise click.ClickException(
             "Not a Beacon Hunter findings file (expected a list or {'findings': [...]})."
         )
-    findings = [Finding.from_dict(x) for x in items if isinstance(x, dict)]
+    return [Finding.from_dict(x) for x in items if isinstance(x, dict)]
+
+
+@main.command("report")
+@click.argument("input", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "-f",
+    "--output-format",
+    type=click.Choice(["table", "json", "ndjson", "sarif", "html", "markdown", "csv"]),
+    default="html",
+)
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
+@click.option("--min-score", type=int, default=0)
+def report_cmd(input, output_format, output, min_score):
+    """Re-render a saved findings JSON into another format (no re-detection)."""
+    findings = _read_findings_file(input)
     _write_report(findings, output_format, output, min_score)
+
+
+@main.command("explain")
+@click.argument("input", type=click.Path(exists=True, dir_okay=False))
+@click.option("--id", "finding_id", default=None, help="Finding id (default: highest score)")
+def explain_cmd(input, finding_id):
+    """Explain how a saved finding got its score (per-signal + counterfactual)."""
+    findings = _read_findings_file(input)
+    if not findings:
+        console.print("[yellow]No findings in file.[/yellow]")
+        sys.exit(0)
+    if finding_id:
+        matches = [f for f in findings if f.finding_id == finding_id]
+        if not matches:
+            available = ", ".join(f.finding_id for f in findings[:10])
+            raise click.ClickException(f"Finding {finding_id!r} not found. Available: {available}")
+        finding = matches[0]
+    else:
+        finding = max(findings, key=lambda f: f.score)
+
+    caption = (
+        f"[bold]{escape(clean(finding.finding_id))}[/bold] "
+        f"{escape(clean(finding.src_ip))} -> {escape(clean(finding.dst))}:{finding.dst_port or '*'}"
+    )
+    console.print(caption)
+    console.print(
+        f"  score={finding.score:.1f}  grade={escape(clean(finding.grade))}  "
+        f"confidence={escape(clean(finding.confidence))}  samples={finding.sample_count}"
+    )
+    grid = f"  grid={finding.periodicity.interval_grid:.0f}s" if finding.periodicity.interval_grid else ""
+    console.print(
+        f"  mean_interval={finding.periodicity.mean_interval:.1f}s  "
+        f"cv={finding.periodicity.cv:.4f}  jitter_ratio={finding.periodicity.jitter_ratio:.2f}{grid}"
+    )
+    techniques = techniques_for(finding)
+    console.print(
+        f"  fingerprint={fingerprint_of(finding)}  ATT&CK: {', '.join(t['id'] for t in techniques) or '-'}"
+    )
+
+    applied = [s for s in finding.signals.signals if s.applicable]
+    total_weight = sum(s.weight for s in applied) or 1.0
+    table = Table(title="Signal contributions (points of the weighted average)")
+    table.add_column("Signal")
+    table.add_column("Score", justify="right")
+    table.add_column("Weight", justify="right")
+    table.add_column("Points", justify="right")
+    table.add_column("Evaluated")
+    for signal in finding.signals.signals:
+        points = (signal.score * signal.weight / total_weight) if signal.applicable else 0.0
+        table.add_row(
+            escape(clean(signal.name)),
+            f"{signal.score:.0f}",
+            f"{signal.weight:.2f}",
+            f"{points:.1f}",
+            "yes" if signal.applicable else "not evaluated",
+        )
+    console.print(table)
+
+    allowlisted = any(
+        s.name == "destination_novelty" and "allowlisted" in s.evidence for s in finding.signals.signals
+    )
+    if allowlisted:
+        console.print("  This destination is allowlisted; the score already reflects the 0.3x dampening.")
+    else:
+        console.print(
+            f"  Counterfactual: if this destination were allowlisted, the score would be ~{finding.score * 0.3:.1f}."
+        )
+    console.print("[dim]Scores rank investigation candidates; they are not proof of compromise.[/dim]")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `--since`/`--until` analysis windows and `--dedupe` for overlapping logs.
 - `config-check` command: prints effective settings, rejects unknown keys and
   out-of-range values (min_samples, jitter tolerance, business hours, timezone).
+- `explain` command: per-signal contribution points, ATT&CK tags and a
+  counterfactual score if the destination were allowlisted.
+- NDJSON output (`-f ndjson`) for line-oriented SIEM/shipper pipelines.
 - `--metrics-out` Prometheus textfile metrics (findings by confidence, top score,
   suppressed count) for dashboards and alerting.
 - Labelled synthetic accuracy gate (`tests/test_accuracy.py`): 14 beacons,
