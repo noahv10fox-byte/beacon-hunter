@@ -4,7 +4,6 @@ from beacon_hunter.config import Config
 from beacon_hunter.detection.periodicity import analyze_periodicity
 from beacon_hunter.detection.scoring import score_finding
 from beacon_hunter.detection.signals import compute_signals
-from tests.conftest import *  # noqa
 
 
 def test_beacon_scores_high(sample_events):
