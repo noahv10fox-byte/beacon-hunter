@@ -29,25 +29,55 @@ class LineTailer:
         self.rotations = 0
         self.rotated = False
         self._buffer = ""
+        self._identity = None
+        self._prefix = b""
+        self._prefix_len = 256
 
     def reset(self) -> None:
         self.offset = 0
         self._buffer = ""
+        self._identity = None
+        self._prefix = b""
+        self._prefix = b""
+        self._prefix_len = 256
 
     def read_new(self) -> List[str]:
         """Return lines appended since the previous call (complete lines only)."""
         self.rotated = False
         try:
-            size = self.path.stat().st_size
+            st = self.path.stat()
         except OSError:
             return []
-        if size < self.offset:
-            # Truncated or replaced by a smaller file: start over.
+        size = st.st_size
+        identity = (getattr(st, "st_dev", 0), getattr(st, "st_ino", 0))
+
+        # Detect rotation/replacement/truncation.
+        rotated = False
+        if self._identity is not None and identity != self._identity:
+            rotated = True
+        elif size < self.offset:
+            rotated = True
+        elif self.offset > 0:
+            # Same inode and size big enough: verify the file still begins with
+            # the prefix we recorded, otherwise it was replaced in place.
+            try:
+                with self.path.open("rb") as fh:
+                    current_prefix = fh.read(min(self._prefix_len, size))
+            except OSError:
+                current_prefix = b""
+            if self._prefix and current_prefix[: len(self._prefix)] != self._prefix[: len(current_prefix)]:
+                rotated = True
+
+        if rotated:
             self.reset()
             self.rotations += 1
             self.rotated = True
+
         if size <= self.offset:
+            # Record prefix for future checks even when nothing new.
+            self._record_prefix(size)
             return []
+
         try:
             with self.path.open("r", encoding="utf-8", errors="replace") as fh:
                 fh.seek(self.offset)
@@ -56,10 +86,25 @@ class LineTailer:
         except OSError:
             return []
 
+        # Record prefix for future rotation detection.
+        self._record_prefix(size)
+
+        self._identity = identity
         data = self._buffer + chunk
         parts = data.split("\n")
-        # Everything after the last newline is an incomplete line for next time.
         self._buffer = parts.pop()
         if len(self._buffer) > MAX_PARTIAL_BYTES:
             self._buffer = self._buffer[-MAX_PARTIAL_BYTES:]
         return [line.rstrip("\r") for line in parts]
+
+    def _record_prefix(self, size: int) -> None:
+        n = min(self._prefix_len, size)
+        if n <= 0:
+            self._prefix = b""
+            return
+        try:
+            with self.path.open("rb") as fh:
+                self._prefix = fh.read(n)
+        except OSError:
+            self._prefix = b""
+

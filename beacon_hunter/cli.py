@@ -201,7 +201,11 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
                 continue
         return events
     if fmt == "csv":
-        reader = csv.DictReader(io.StringIO("\n".join(lines)))
+        text = "\n".join(lines)
+        from beacon_hunter.ingest.csv_ingest import _detect_delimiter
+
+        delimiter = _detect_delimiter(text)
+        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
         if not reader.fieldnames:
             return []
         mapping = {field: _find_col(reader.fieldnames, field) for field in COLUMN_ALIASES}
@@ -224,11 +228,15 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
             row = dict(zip(fields, cols))
             from beacon_hunter.ingest.csv_ingest import to_int
 
+            _host = row.get("host") or row.get("server_name")
+            _dst = (row.get("id.resp_h") or "").strip().lower()
+            if _host and _host != "-":
+                _dst = _host.strip().lower()
             events.append(
                 Event(
                     ts=parse_ts(row.get("ts")),
                     src_ip=(row.get("id.orig_h") or "").strip(),
-                    dst=(row.get("id.resp_h") or "").strip().lower(),
+                    dst=_dst,
                     dst_port=to_port(row.get("id.resp_p")),
                     proto=(row.get("proto") or "tcp").strip().lower(),
                     bytes_sent=to_int(row.get("orig_bytes"), 0) or 0,

@@ -59,8 +59,16 @@ def _event_from_obj(obj: Dict[str, Any]) -> Event:
     bytes_sent = _coerce_int(get("bytes_sent")) or 0
     bytes_received = _coerce_int(get("bytes_received")) or 0
     ua = get("user_agent")
-    if ua == "-":
+    if ua is None:
         ua = None
+    elif isinstance(ua, str):
+        ua = ua.strip()
+        if ua == "-":
+            ua = None
+    else:
+        ua = _as_text(ua)
+        if ua in ("", "-"):
+            ua = None
     method = get("method")
     if method == "-":
         method = None

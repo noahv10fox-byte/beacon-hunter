@@ -34,7 +34,15 @@ def destination_key(dst: str, relax: bool = False) -> str:
         if not relax:
             return host
         labels = [label for label in host.split(".") if label]
-        return ".".join(labels[-2:]) if len(labels) >= 2 else host
+        if len(labels) < 2:
+            return host
+        # Avoid collapsing unrelated hosts under a bare public suffix such as
+        # "co.uk" or "com.au": keep an extra label when the penultimate label
+        # is a known second-level component.
+        second_level = {"co", "com", "org", "net", "gov", "ac", "edu", "ltd", "plc"}
+        if len(labels) >= 3 and labels[-2].lower() in second_level:
+            return ".".join(labels[-3:])
+        return ".".join(labels[-2:])
     if not relax:
         return str(address)
     prefix = 24 if address.version == 4 else 64

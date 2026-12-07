@@ -15,6 +15,43 @@ from beacon_hunter.safe import clean
 from beacon_hunter.suppress import fingerprint_of
 
 
+def _safe_int(value, default=0):
+    try:
+        if value is None:
+            return default
+        if isinstance(value, bool):
+            return int(value)
+        return int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _port_or_none(value):
+    if value is None:
+        return None
+    s = str(value).strip()
+    if s == "":
+        return None
+    try:
+        v = int(float(s))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if v < 0 or v > 65535:
+        return None
+    return v
+
+
+def _safe_float(value, default=0.0):
+    try:
+        if value is None:
+            return default
+        if isinstance(value, bool):
+            return float(int(value))
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 @dataclass
 class Finding:
     """A beacon detection finding."""
@@ -75,15 +112,15 @@ class Finding:
         """Reconstruct a Finding from its serialized form (used by `report`)."""
         p = d.get("periodicity") or {}
         periodicity = PeriodicityResult(
-            sample_count=int(d.get("sample_count", 0) or 0),
-            mean_interval=float(p.get("mean_interval", 0.0) or 0.0),
-            std_interval=float(p.get("std_interval", 0.0) or 0.0),
-            min_interval=float(p.get("min_interval", 0.0) or 0.0),
-            max_interval=float(p.get("max_interval", 0.0) or 0.0),
-            interval_grid=(float(p["interval_grid"]) if p.get("interval_grid") else None),
-            cv=float(p.get("cv", 1.0) or 1.0),
-            dominant_period=p.get("dominant_period"),
-            jitter_ratio=float(p.get("jitter_ratio", 0.0) or 0.0),
+            sample_count=_safe_int(d.get("sample_count", 0)),
+            mean_interval=_safe_float(p.get("mean_interval", 0.0)),
+            std_interval=_safe_float(p.get("std_interval", 0.0)),
+            min_interval=_safe_float(p.get("min_interval", 0.0)),
+            max_interval=_safe_float(p.get("max_interval", 0.0)),
+            interval_grid=(_safe_float(p["interval_grid"]) if p.get("interval_grid") not in (None, "", False) else None),
+            cv=_safe_float(p.get("cv", 1.0), 1.0) or 1.0,
+            dominant_period=(_safe_float(p.get("dominant_period")) if p.get("dominant_period") not in (None, "", False) else None),
+            jitter_ratio=_safe_float(p.get("jitter_ratio", 0.0)),
             is_periodic=bool(p.get("is_periodic", False)),
             is_jittered=bool(p.get("is_jittered", False)),
         )
@@ -91,8 +128,8 @@ class Finding:
             [
                 Signal(
                     name=str(s.get("name", "")),
-                    score=float(s.get("score", 0.0) or 0.0),
-                    weight=float(s.get("weight", 0.0) or 0.0),
+                    score=_safe_float(s.get("score", 0.0)),
+                    weight=_safe_float(s.get("weight", 0.0)),
                     evidence=str(s.get("evidence", "")),
                     applicable=bool(s.get("applicable", True)),
                 )
@@ -107,12 +144,12 @@ class Finding:
             finding_id=str(d.get("finding_id", "BH-???")),
             src_ip=str(d.get("src_ip", "")),
             dst=str(d.get("dst", "")),
-            dst_port=int(port) if port is not None and str(port).strip() != "" else None,
+            dst_port=_port_or_none(port),
             proto=str(d.get("proto", "tcp")),
-            score=float(d.get("score", 0.0) or 0.0),
+            score=_safe_float(d.get("score", 0.0)),
             grade=str(d.get("grade", "F")),
             confidence=str(d.get("confidence", "low")),
-            sample_count=int(d.get("sample_count", 0) or 0),
+            sample_count=_safe_int(d.get("sample_count", 0)),
             first_seen=first,
             last_seen=last,
             periodicity=periodicity,

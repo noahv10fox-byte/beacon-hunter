@@ -136,7 +136,7 @@ def compute_signals(
                 "go-http",
                 "wget",
             ]
-            novel_uas = [ua for ua in uas if not any(kw in ua.lower() for kw in common_kw)]
+            novel_uas = [ua for ua in uas if not any(kw in str(ua).lower() for kw in common_kw)]
             if novel_uas:
                 ua_novel = True
                 ua_evidence = f"uncommon user-agent(s): {novel_uas}"
