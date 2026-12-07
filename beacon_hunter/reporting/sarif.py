@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from typing import List
 
@@ -10,6 +9,7 @@ from beacon_hunter import __version__
 from beacon_hunter.detection.scoring import Finding
 from beacon_hunter.mitre import techniques_for
 from beacon_hunter.safe import clean
+from beacon_hunter.suppress import FINGERPRINT_KEY, fingerprint_of
 
 REPO_URL = "https://github.com/noahv10fox-byte/beacon-hunter"
 
@@ -43,11 +43,7 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                 },
                 # Stable per-flow fingerprint so GitHub code scanning can track
                 # the same finding across runs instead of reopening duplicates.
-                "partialFingerprints": {
-                    "beaconHunter/v1": hashlib.sha256(
-                        f"{f.src_ip}|{f.dst}|{f.dst_port}|{f.proto}".encode("utf-8", "replace")
-                    ).hexdigest()[:16]
-                },
+                "partialFingerprints": {FINGERPRINT_KEY: fingerprint_of(f)},
                 "locations": [
                     {
                         "physicalLocation": {

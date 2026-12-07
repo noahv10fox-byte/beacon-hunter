@@ -196,3 +196,60 @@ def test_sarif_has_stable_fingerprints(tmp_path):
     fp_b = json.loads(b.read_text(encoding="utf-8"))["runs"][0]["results"][0]["partialFingerprints"]
     assert fp_a == fp_b
     assert list(fp_a.values())[0]
+
+
+# --- suppression ------------------------------------------------------------
+
+def test_json_findings_carry_a_fingerprint(tmp_path):
+    csv = _csv(tmp_path / "fp.csv")
+    out = tmp_path / "fp.json"
+    CliRunner().invoke(
+        main,
+        ["analyze", csv, "-f", "json", "-o", str(out), "--min-score", "0", "--fail-on", "none"],
+    )
+    fp = _findings(str(out))[0]["fingerprint"]
+    assert len(fp) == 16 and int(fp, 16) >= 0
+
+
+def test_ack_file_hides_findings_and_passes_gate(tmp_path):
+    csv = _csv(tmp_path / "ack.csv")
+    first = tmp_path / "first.json"
+    runner = CliRunner()
+    runner.invoke(
+        main,
+        ["analyze", csv, "-f", "json", "-o", str(first), "--min-score", "0", "--fail-on", "none"],
+    )
+    fp = _findings(str(first))[0]["fingerprint"]
+    ack = tmp_path / "ack.json"
+    ack.write_text(json.dumps({"suppressed": [{"fingerprint": fp, "reason": "known SaaS"}]}), encoding="utf-8")
+
+    out = tmp_path / "second.json"
+    res = runner.invoke(
+        main,
+        ["analyze", csv, "-f", "json", "-o", str(out), "--ack-file", str(ack)],
+    )
+    assert res.exit_code == 0, res.output
+    assert _findings(str(out)) == []
+    assert "hidden by ack file" in res.output
+
+
+def test_ack_file_accepts_plain_list_and_noise_map(tmp_path):
+    from beacon_hunter.suppress import load_suppressions
+
+    as_list = tmp_path / "list.json"
+    as_list.write_text(json.dumps(["ABC1234567890DEF"]), encoding="utf-8")
+    assert load_suppressions(str(as_list)) == {"abc1234567890def"}
+
+    as_noise = tmp_path / "noise.json"
+    as_noise.write_text(json.dumps({"noise": {"abc1234567890def": "ticketing"}}), encoding="utf-8")
+    assert load_suppressions(str(as_noise)) == {"abc1234567890def"}
+
+
+def test_bad_ack_file_is_a_clean_error(tmp_path):
+    csv = _csv(tmp_path / "bad.csv")
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    res = CliRunner().invoke(main, ["analyze", csv, "--ack-file", str(bad)])
+    assert res.exit_code != 0
+    assert "not valid JSON" in res.output
+    assert "Traceback" not in res.output

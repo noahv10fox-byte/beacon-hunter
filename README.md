@@ -27,6 +27,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **CI-friendly**: `--min-score` and `--fail-on {none,low,medium,high}` exit non-zero for automated gating by score and confidence; exit code `3` means "no events parsed" so broken exports never pass silently.
 - **Analysis windows**: `--since`/`--until` bound the events analyzed, `--tz` selects the timezone used for business hours, and `--dedupe` drops duplicate rows from overlapping logs.
 - **Config validation**: `config-check` prints effective settings and fails on unknown keys or out-of-range values.
+- **Triage workflow**: stable finding fingerprints plus `--ack-file` to hide already-triaged noise while keeping the CI gate meaningful.
 
 ## Install
 
@@ -137,6 +138,28 @@ Scores are heuristics: they rank investigation candidates, they are not proof.
 
 Importantly, `--fail-on none` reports findings but always exits `0`, and
 `--min-score` also filters what is written to reports.
+
+## Triage: acknowledging findings
+
+Every finding carries a stable `fingerprint` (the same value SARIF uses for
+`partialFingerprints`). It depends only on the flow (`src|dst|port|proto`), so
+it survives score changes and re-runs.
+
+```json
+{
+  "suppressed": [
+    {"fingerprint": "3f9c2a7d1b4e5061", "reason": "known SaaS agent, ticket SOC-123"}
+  ],
+  "noise": {"8a1b2c3d4e5f6071": "backup scheduler"}
+}
+```
+
+```shell
+beacon-hunter analyze ./logs/proxy.csv --ack-file ./ack.json
+```
+
+Acknowledged findings are left out of reports and of the CI gate, and the run
+prints how many were hidden. A list of bare fingerprints is also accepted.
 
 ## Configuration
 

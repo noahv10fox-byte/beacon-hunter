@@ -17,6 +17,7 @@ from beacon_hunter import __version__
 from beacon_hunter.detection.dns_beacon import DnsFinding
 from beacon_hunter.mitre import dns_techniques
 from beacon_hunter.safe import clean
+from beacon_hunter.suppress import fingerprint_of
 
 # json.dumps by default emits NaN/Infinity, which strict parsers reject.
 _ALLOW_NAN = False
@@ -69,6 +70,7 @@ def dns_finding_to_dict(f: DnsFinding) -> Dict:
         "signals": signals,
         "periodicity": _periodicity(f.periodicity),
         "mitre": dns_techniques(f),
+        "fingerprint": fingerprint_of(f),
     }
 
 

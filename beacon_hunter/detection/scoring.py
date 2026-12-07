@@ -12,6 +12,7 @@ from beacon_hunter.detection.signals import Signal, SignalSet
 from beacon_hunter.ingest.base import Event, parse_ts
 from beacon_hunter.mitre import techniques_for
 from beacon_hunter.safe import clean
+from beacon_hunter.suppress import fingerprint_of
 
 
 @dataclass
@@ -66,6 +67,7 @@ class Finding:
             },
             "signals": self.signals.to_dict(),
             "mitre": techniques_for(self),
+            "fingerprint": fingerprint_of(self),
         }
 
     @classmethod

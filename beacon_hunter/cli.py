@@ -36,6 +36,7 @@ from beacon_hunter.reporting.markdown_report import write_markdown
 from beacon_hunter.reporting.sarif import write_sarif
 from beacon_hunter.safe import clean
 from beacon_hunter.stream import LineTailer
+from beacon_hunter.suppress import is_suppressed, load_suppressions
 
 console = Console()
 
@@ -103,6 +104,23 @@ def _dedupe_events(events: List[Event]) -> List[Event]:
         seen.add(key)
         unique.append(e)
     return unique
+
+
+def _load_ack(path):
+    """Load a suppression file, turning errors into clean CLI messages."""
+    try:
+        return load_suppressions(path)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _filter_suppressed(findings: List[Finding], ack_file: Optional[str]):
+    """Drop acknowledged findings and return (kept, suppressed_count)."""
+    if not ack_file:
+        return findings, 0
+    suppressed = _load_ack(ack_file)
+    kept = [f for f in findings if not is_suppressed(f, suppressed)]
+    return kept, len(findings) - len(kept)
 
 
 def _load_events(path: str, fmt: str, dns: bool = False) -> List[Event]:
@@ -292,6 +310,7 @@ def main():
 @click.option("--until", default=None, help="Only analyze events at/before this timestamp")
 @click.option("--dedupe", is_flag=True, help="Drop identical duplicate events (overlapping logs)")
 @click.option("--allow-empty", is_flag=True, help="Exit 0 instead of 3 when no events are parsed")
+@click.option("--ack-file", type=click.Path(exists=True, dir_okay=False), default=None, help="JSON list of acknowledged finding fingerprints to hide")
 def analyze(
     paths,
     fmt,
@@ -313,6 +332,7 @@ def analyze(
     until,
     dedupe,
     allow_empty,
+    ack_file,
 ):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
@@ -352,6 +372,7 @@ def analyze(
 
     baseline = _load_baseline(baseline_path) if baseline_path else None
     findings = _analyze_groups(events, config, baseline)
+    findings, suppressed_count = _filter_suppressed(findings, ack_file)
     rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
     if rank == 0:
         actionable = []
@@ -363,6 +384,9 @@ def analyze(
         ]
 
     _write_report(findings, output_format, output, config.min_score, top)
+
+    if suppressed_count:
+        console.print(f"[dim]{suppressed_count} finding(s) hidden by ack file[/dim]")
 
     if actionable:
         console.print(
@@ -390,8 +414,9 @@ def analyze(
     "--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)"
 )
 @click.option("--allow-empty", is_flag=True, help="Exit 0 instead of 3 when no events are parsed")
+@click.option("--ack-file", type=click.Path(exists=True, dir_okay=False), default=None, help="JSON list of acknowledged fingerprints to hide")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
-def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, output):
+def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, ack_file, output):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""
     config = _load_config(config_path)
     if allow_list:
@@ -404,6 +429,7 @@ def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, al
         sys.exit(0 if allow_empty else 3)
 
     findings = analyze_dns_events(events, config)
+    findings, suppressed_count = _filter_suppressed(findings, ack_file)
     filtered = [f for f in findings if f.score >= min_score]
 
     if output:
@@ -444,6 +470,8 @@ def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, al
         console.print(table)
     else:
         console.print(table)
+    if suppressed_count:
+        console.print(f"[dim]{suppressed_count} finding(s) hidden by ack file[/dim]")
     rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
     actionable = (
         []

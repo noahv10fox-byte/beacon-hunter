@@ -22,6 +22,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - Periodicity metadata exposes interval min/max and a scheduler-grid hint
   (`grid=60s`) in JSON, SARIF and the console detail view.
 - `--format auto` infers CSV/JSON/Zeek from the file extension (`.gz` aware).
+- Stable finding fingerprints (`fingerprint` in JSON, SARIF `partialFingerprints`)
+  and `--ack-file` suppressions to hide already-triaged noise from reports and
+  from the CI gate.
 - `--since`/`--until` analysis windows and `--dedupe` for overlapping logs.
 - `config-check` command: prints effective settings, rejects unknown keys and
   out-of-range values (min_samples, jitter tolerance, business hours, timezone).
