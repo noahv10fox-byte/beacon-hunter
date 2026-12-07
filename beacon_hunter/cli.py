@@ -177,28 +177,34 @@ def main():
 
 
 @main.command()
-@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv", help="Input format")
 @click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Baseline JSON file")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Config file")
 @click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
 @click.option("--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)")
+@click.option("--min-samples", type=int, default=None, help="Minimum events per group")
+@click.option("--cv-threshold", type=float, default=None, help="CV threshold for strict periodicity")
 @click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
 @click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]), default="table")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 @click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
               help="Exit non-zero only for findings at/above this confidence (none = never fail)")
-def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, ioc_list, output_format, output, fail_on):
+def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, output_format, output, fail_on):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
     if min_score is not None:
         config.min_score = min_score
     if jitter_tolerance is not None:
         config.jitter_tolerance = jitter_tolerance
+    if min_samples is not None:
+        config.min_samples = min_samples
+    if cv_threshold is not None:
+        config.periodicity_cv_threshold = cv_threshold
     if ioc_list:
         config.ioc_domains.extend(list(ioc_list))
 
-    events = normalize_events(_load_events(path, fmt))
+    events = normalize_events([e for p in paths for e in _load_events(p, fmt)])
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
         sys.exit(0)
@@ -223,15 +229,15 @@ def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, 
 
 
 @main.command("analyze-dns")
-@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option("--min-score", type=int, default=60)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
-def analyze_dns(path, fmt, config_path, min_score, output):
+def analyze_dns(paths, fmt, config_path, min_score, output):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""
     config = _load_config(config_path)
-    events = normalize_events(_load_events(path, fmt, dns=True))
+    events = normalize_events([e for p in paths for e in _load_events(p, fmt, dns=True)])
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
         sys.exit(0)
@@ -403,13 +409,13 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
 
 
 @main.command()
-@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
 @click.option("--output", "-o", type=click.Path(dir_okay=False), default="baseline.json")
 @click.option("--window-days", type=int, default=7)
-def baseline(path, fmt, output, window_days):
+def baseline(paths, fmt, output, window_days):
     """Build a baseline from historical telemetry."""
-    events = normalize_events(_load_events(path, fmt))
+    events = normalize_events([e for p in paths for e in _load_events(p, fmt)])
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
         sys.exit(0)

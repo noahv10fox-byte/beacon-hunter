@@ -58,6 +58,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   JSON is guarded by a 256 MiB limit to avoid memory exhaustion.
 - `--fail-on {none,low,medium,high}` CI gate that fails only at/above a confidence
   level (combines score + confidence).
+- Transparent `.gz` decompression for CSV/JSON/Zeek inputs (gzip-bomb guarded).
+- CSV delimiter auto-detection (comma, semicolon, tab, pipe).
+- Multiple input files per run for `analyze`, `analyze-dns`, and `baseline`.
+- CLI overrides `--min-samples` and `--cv-threshold`.
 
 ### Security
 - Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape

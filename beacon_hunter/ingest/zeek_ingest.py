@@ -6,12 +6,13 @@ from typing import Dict, List
 
 from .base import Event, parse_ts
 from .csv_ingest import to_int
+from .io_utils import open_text
 
 
 def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event]:
     events: List[Event] = []
     fields: List[str] = []
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
+    with open_text(path) as f:
         for line in f:
             line = line.rstrip("\n")
             if not line.strip():

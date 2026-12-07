@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from .base import Event, parse_ts
 from .csv_ingest import COLUMN_ALIASES, to_int
+from .io_utils import open_text
 
 # Refuse to load a whole-file JSON document larger than this into memory.
 MAX_JSON_BYTES = 256 * 1024 * 1024  # 256 MiB
@@ -70,7 +71,7 @@ def parse_jsonl(path: str) -> List[Event]:
     Lines that are blank, too large, invalid JSON, or not objects are skipped.
     """
     events: List[Event] = []
-    with open(path, "r", encoding="utf-8", errors="replace") as f:
+    with open_text(path) as f:
         for line in f:
             if len(line) > MAX_LINE_BYTES:
                 continue
@@ -96,8 +97,12 @@ def parse_json(path: str) -> List[Event]:
 
     # For files small enough, try whole-document JSON (array / object / wrapper).
     if size <= MAX_JSON_BYTES:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
-            content = f.read().strip()
+        with open_text(path) as f:
+            # Cap decompressed size too (guards against gzip bombs).
+            content = f.read(MAX_JSON_BYTES + 1)
+        if len(content) > MAX_JSON_BYTES:
+            return parse_jsonl(path)
+        content = content.strip()
         if not content:
             return events
         try:

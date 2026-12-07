@@ -14,7 +14,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 
 ## Features (v0.2)
 
-- **Multi-source ingest**: CSV, JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log.
+- **Multi-source ingest**: CSV (delimiter auto-detected), JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log; transparent `.gz` decompression; multiple input files per run.
 - **Periodicity detection**: interval analysis (mean, std, CV, dominant period) per (src, dst, port/proto).
 - **Jitter-tolerant detection**: flags beacons with variable intervals using a configurable jitter tolerance (`jitter_tolerance`, `jitter_min_ratio`) and autocorrelation.
 - **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
@@ -34,8 +34,11 @@ pip install -e .
 ## Usage
 
 ```shell
-# Analyze a CSV of proxy logs
+# Analyze a CSV of proxy logs (comma/semicolon/tab auto-detected, .gz supported)
 beacon-hunter analyze ./logs/proxy.csv --format csv
+
+# Analyze several files at once
+beacon-hunter analyze ./logs/day1.csv.gz ./logs/day2.csv.gz --format csv
 
 # Analyze Zeek conn.log
 beacon-hunter analyze ./logs/conn.log --format zeek
@@ -55,6 +58,9 @@ beacon-hunter analyze ./logs/proxy.csv --min-score 70
 
 # Gate by confidence: only fail on high-confidence findings
 beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
+
+# Tune detection from the CLI
+beacon-hunter analyze ./logs/proxy.csv --min-samples 8 --cv-threshold 0.15
 
 # Jitter tolerance and IOC flagging
 beacon-hunter analyze ./logs/proxy.csv --jitter-tolerance 0.25 --ioc evil.example.com --ioc "*.bad-domain.com"

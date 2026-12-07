@@ -6,6 +6,7 @@ import csv
 from typing import Any, Dict, List, Optional
 
 from .base import Event, parse_ts
+from .io_utils import open_text
 
 # Mapping of common CSV column names to normalized fields
 COLUMN_ALIASES = {
@@ -21,6 +22,8 @@ COLUMN_ALIASES = {
     "status_code": ["status", "status_code", "response_code", "http_status"],
 }
 
+_DELIMITER_CANDIDATES = ",;\t|"
+
 
 def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
     """Coerce a CSV cell to int, tolerating blanks, '-', and floats like '12.0'."""
@@ -28,7 +31,7 @@ def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
         return default
     if isinstance(value, bool):
         return int(value)
-    if isinstance(value, (int,)):
+    if isinstance(value, int):
         return value
     s = str(value).strip()
     if s in ("", "-", "null", "None", "none"):
@@ -86,10 +89,21 @@ def event_from_row(row: Dict[str, Any], mapping: Dict[str, Optional[str]], sourc
     )
 
 
-def parse_csv(path: str, delimiter: str = ",") -> List[Event]:
-    """Parse a CSV file into normalized events."""
+def _detect_delimiter(sample: str) -> str:
+    try:
+        return csv.Sniffer().sniff(sample, delimiters=_DELIMITER_CANDIDATES).delimiter
+    except csv.Error:
+        return ","
+
+
+def parse_csv(path: str, delimiter: Optional[str] = None) -> List[Event]:
+    """Parse a CSV file into normalized events. Delimiter is auto-detected if None."""
     events: List[Event] = []
-    with open(path, "r", encoding="utf-8", errors="replace", newline="") as f:
+    with open_text(path, newline="") as f:
+        sample = f.read(65536)
+        f.seek(0)
+        if delimiter is None:
+            delimiter = _detect_delimiter(sample)
         reader = csv.DictReader(f, delimiter=delimiter)
         if not reader.fieldnames:
             return events
