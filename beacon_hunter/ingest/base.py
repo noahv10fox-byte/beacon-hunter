@@ -80,7 +80,14 @@ def parse_ts(value: Any) -> Optional[datetime]:
             f = None
         if f is not None and math.isfinite(f):
             return _from_epoch(f)
-        # ISO-like
+        # ISO-like: fromisoformat is implemented in C and handles almost every
+        # timestamp we see, so try it before the (much slower) strptime loop.
+        iso = s[:-1] + "+00:00" if s.endswith("Z") else s
+        try:
+            dt = datetime.fromisoformat(iso)
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except (ValueError, TypeError):
+            pass
         for fmt in (
             "%Y-%m-%dT%H:%M:%S.%fZ",
             "%Y-%m-%dT%H:%M:%SZ",
@@ -95,12 +102,7 @@ def parse_ts(value: Any) -> Optional[datetime]:
                 return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
             except ValueError:
                 continue
-        # fromisoformat fallback
-        try:
-            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            return None
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        return None
     return None
 
 

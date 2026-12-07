@@ -16,17 +16,21 @@ MAX_JSON_BYTES = 256 * 1024 * 1024  # 256 MiB
 MAX_LINE_BYTES = 8 * 1024 * 1024  # 8 MiB
 
 
-def _get_field(obj: Dict[str, Any], field: str) -> Any:
-    """Try direct key, then aliases."""
+def _get_field(obj: Dict[str, Any], field: str, lower: Optional[Dict[str, Any]] = None) -> Any:
+    """Try the canonical key, then aliases (exact, then case-insensitive)."""
     if field in obj:
         return obj[field]
     for alias in COLUMN_ALIASES.get(field, []):
         if alias in obj:
             return obj[alias]
-        # case-insensitive
-        for k, v in obj.items():
-            if k.lower() == alias.lower():
-                return v
+    # Case-insensitive fallback on a precomputed lowercase map avoids an
+    # O(fields x keys) scan of the object for every field.
+    if lower is None:
+        lower = {str(k).lower(): v for k, v in obj.items()}
+    for alias in COLUMN_ALIASES.get(field, []):
+        hit = lower.get(alias.lower())
+        if hit is not None:
+            return hit
     return None
 
 
@@ -34,21 +38,33 @@ def _coerce_int(v: Any) -> Optional[int]:
     return to_int(v)
 
 
+def _as_text(value: Any) -> str:
+    """Coerce an untrusted JSON value to a usable single-line string."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    # Objects/lists/booleans are not valid host names.
+    return ""
+
+
 def _event_from_obj(obj: Dict[str, Any]) -> Event:
-    ts = parse_ts(_get_field(obj, "ts"))
-    src_ip = str(_get_field(obj, "src_ip") or "").strip()
-    dst = str(_get_field(obj, "dst") or "").strip().lower()
-    dst_port = to_port(_get_field(obj, "dst_port"))
-    proto = str(_get_field(obj, "proto") or "tcp").strip().lower()
-    bytes_sent = _coerce_int(_get_field(obj, "bytes_sent")) or 0
-    bytes_received = _coerce_int(_get_field(obj, "bytes_received")) or 0
-    ua = _get_field(obj, "user_agent")
+    lower = {str(k).lower(): v for k, v in obj.items()}
+    get = lambda field: _get_field(obj, field, lower)  # noqa: E731
+    ts = parse_ts(get("ts"))
+    src_ip = _as_text(get("src_ip"))
+    dst = _as_text(get("dst")).lower()
+    dst_port = to_port(get("dst_port"))
+    proto = _as_text(get("proto")).lower() or "tcp"
+    bytes_sent = _coerce_int(get("bytes_sent")) or 0
+    bytes_received = _coerce_int(get("bytes_received")) or 0
+    ua = get("user_agent")
     if ua == "-":
         ua = None
-    method = _get_field(obj, "method")
+    method = get("method")
     if method == "-":
         method = None
-    status_code = _coerce_int(_get_field(obj, "status_code"))
+    status_code = _coerce_int(get("status_code"))
     return Event(
         ts=ts,
         src_ip=src_ip,

@@ -64,3 +64,39 @@ def test_baseline_command(tmp_path):
         data = json.load(f)
     assert "known_destinations" in data
     assert len(data["known_destinations"]) >= 1
+
+
+def test_allow_flag_dampens_finding(tmp_path):
+    csv_path = str(tmp_path / "test.csv")
+    out_path = str(tmp_path / "out.json")
+    _make_csv(csv_path)
+    result = subprocess.run(
+        [
+            sys.executable, "-m", "beacon_hunter.cli", "analyze", csv_path,
+            "--format", "csv", "--allow", "*.example.com", "--min-score", "0",
+            "--fail-on", "none", "-f", "json", "-o", out_path,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    data = json.loads(open(out_path, encoding="utf-8").read())
+    evil = [f for f in data["findings"] if f["dst"] == "evil.example.com"]
+    assert evil and evil[0]["score"] < 70
+
+
+def _make_dns_csv(path):
+    lines = ["timestamp,src_ip,dst,dst_port"]
+    base_ts = 1733482800
+    for i in range(20):
+        lines.append(f"{base_ts + i * 30},10.0.0.9,q{i:03d}abcdefghijklmnopqrstuvwxyz0123456789.evil-dns.example,53")
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def test_analyze_dns_fail_on_none_never_fails(tmp_path):
+    csv_path = str(tmp_path / "dns.csv")
+    _make_dns_csv(csv_path)
+    base = [sys.executable, "-m", "beacon_hunter.cli", "analyze-dns", csv_path, "--format", "csv"]
+    assert subprocess.run(base, capture_output=True, text=True).returncode == 1
+    assert subprocess.run(base + ["--fail-on", "none"], capture_output=True, text=True).returncode == 0

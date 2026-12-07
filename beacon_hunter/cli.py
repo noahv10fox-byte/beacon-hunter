@@ -205,12 +205,13 @@ def main():
 @click.option("--cv-threshold", type=float, default=None, help="CV threshold for strict periodicity")
 @click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
 @click.option("--ioc-file", "ioc_files", multiple=True, type=click.Path(exists=True, dir_okay=False), help="Load IOCs from file(s), one per line")
+@click.option("--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)")
 @click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]), default="table")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 @click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
               help="Exit non-zero only for findings at/above this confidence (none = never fail)")
 @click.option("--top", type=int, default=None, help="Show only the top N findings in table output")
-def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, ioc_files, output_format, output, fail_on, top):
+def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, ioc_files, allow_list, output_format, output, fail_on, top):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
     if min_score is not None:
@@ -225,6 +226,8 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
         config.ioc_domains.extend(list(ioc_list))
     for ioc_path in ioc_files:
         config.ioc_domains.extend(_load_ioc_file(ioc_path))
+    if allow_list:
+        config.allowlist.extend(list(allow_list))
 
     events = normalize_events([e for p in paths for e in _load_events(p, fmt)])
     if not events:
@@ -254,11 +257,19 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
 @click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
-@click.option("--min-score", type=int, default=60)
+@click.option("--min-score", type=int, default=None, help="Minimum score to report (default: config min_score)")
+@click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
+              help="Exit non-zero only for findings at/above this confidence (none = never fail)")
+@click.option("--top", type=int, default=None, help="Show only the top N findings in table output")
+@click.option("--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
-def analyze_dns(paths, fmt, config_path, min_score, output):
+def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, output):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""
     config = _load_config(config_path)
+    if allow_list:
+        config.allowlist.extend(list(allow_list))
+    if min_score is None:
+        min_score = config.min_score
     events = normalize_events([e for p in paths for e in _load_events(p, fmt, dns=True)])
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
@@ -300,8 +311,18 @@ def analyze_dns(paths, fmt, config_path, min_score, output):
             f"{f.periodicity.cv:.3f}",
             escape(sigs),
         )
-    console.print(table)
-    sys.exit(1 if filtered else 0)
+    if top is not None and top >= 0:
+        table.rows = table.rows[:top]
+        console.print(table)
+    else:
+        console.print(table)
+    rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
+    actionable = (
+        []
+        if rank == 0
+        else [f for f in filtered if {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank]
+    )
+    sys.exit(1 if actionable else 0)
 
 
 @main.command("analyze-stream")

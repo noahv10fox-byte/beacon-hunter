@@ -94,3 +94,16 @@ def test_port_range_enforced():
     assert to_port(70000) is None
     assert to_port("-1") is None
     assert to_port("inf") is None
+
+
+def test_timestamp_formats_unchanged():
+    from beacon_hunter.ingest.base import parse_ts
+
+    assert parse_ts("2026-01-01T00:00:00Z").isoformat() == "2026-01-01T00:00:00+00:00"
+    assert parse_ts("2026-01-01T00:00:00.250Z").microsecond == 250000
+    assert parse_ts("2026-01-01T00:00:00+02:00").utcoffset().total_seconds() == 7200
+    assert parse_ts("2026-01-01 12:34:56").hour == 12
+    assert parse_ts("01/Jan/2026:00:00:00 +0000").year == 2026
+    assert parse_ts("1767225600000").year == 2026  # epoch milliseconds
+    assert parse_ts("garbage") is None
+    assert parse_ts("") is None

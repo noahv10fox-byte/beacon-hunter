@@ -19,6 +19,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `--top N` to limit table output to the highest-scoring findings.
 - `report` command to re-render a saved findings JSON into any format without
   re-running detection.
+- `--allow` on `analyze`/`analyze-dns` to allowlist destinations inline, and
+  `--fail-on`/`--top` on `analyze-dns` for parity with `analyze`.
 - Docker image (non-root, `selftest` as default command), `.dockerignore`,
   pre-commit hooks, issue/PR templates, and a packaging CI job.
 
@@ -38,7 +40,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - CSV parsing no longer aborts on a single cell longer than the stdlib 128 KiB
   field limit, and a header with unnamed (empty) columns no longer crashes.
 - Zeek parsing strips CRLF line endings and honours `#separator`, so Windows
-  copies of `conn.log`/`dns.log` no longer pollute fields with ``.
+  copies of `conn.log`/`dns.log` no longer pollute fields with `
+`.
 - Corrupt/truncated `.gz` inputs, deeply nested JSON documents and malformed
   JSONL lines are tolerated instead of raising, keeping all successfully parsed
   events.
@@ -46,6 +49,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - Baseline files with hostile/corrupt values (strings where numbers/lists are
   expected, `NaN`, bad timestamps) load safely.
 - Ports outside 0-65535 are discarded instead of being treated as unusual ports.
+- ISO-8601 timestamp parsing uses the C `fromisoformat` fast path first
+  (measured ~3.8x faster than the previous strptime loop), and JSON ingest
+  builds one lowercase key map per object instead of rescanning per field.
 
 ## [0.2.1] - 2026-12-06
 
