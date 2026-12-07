@@ -7,6 +7,7 @@ from typing import List
 
 from beacon_hunter import __version__
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.safe import clean
 
 REPO_URL = "https://github.com/noahv10fox-byte/beacon-hunter"
 
@@ -31,8 +32,8 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                 "level": _level(f.score),
                 "message": {
                     "text": (
-                        f"Possible beaconing: {f.src_ip} -> {f.dst}:{f.dst_port or '*'} "
-                        f"(score {f.score:.1f}, grade {f.grade}, confidence {f.confidence}, "
+                        f"Possible beaconing: {clean(f.src_ip)} -> {clean(f.dst)}:{f.dst_port or '*'} "
+                        f"(score {f.score:.1f}, grade {clean(f.grade)}, confidence {clean(f.confidence)}, "
                         f"{f.sample_count} samples, CV={f.periodicity.cv:.4f}, "
                         f"mean_interval={f.periodicity.mean_interval:.1f}s)"
                     )
@@ -47,10 +48,10 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                 ],
                 "properties": {
                     "score": round(f.score, 1),
-                    "grade": f.grade,
-                    "confidence": f.confidence,
-                    "src_ip": f.src_ip,
-                    "dst": f.dst,
+                    "grade": clean(f.grade),
+                    "confidence": clean(f.confidence),
+                    "src_ip": clean(f.src_ip),
+                    "dst": clean(f.dst),
                     "dst_port": f.dst_port,
                     "sample_count": f.sample_count,
                     "cv": round(f.periodicity.cv, 4),

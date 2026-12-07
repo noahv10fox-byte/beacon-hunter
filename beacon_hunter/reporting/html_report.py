@@ -7,10 +7,12 @@ from datetime import datetime, timezone
 from typing import List
 
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.safe import clean
 
 
 def _esc(s) -> str:
-    return html.escape(str(s))
+    """Sanitize control characters then HTML-escape for safe rendering."""
+    return html.escape(clean(s), quote=True)
 
 
 def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
@@ -41,24 +43,26 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
   <td>{_esc(f.finding_id)}</td>
   <td>{_esc(f.src_ip)}</td>
   <td>{_esc(f.dst)}</td>
-  <td>{f.dst_port or '-'}</td>
-  <td class="score">{f.score:.1f}</td>
-  <td>{f.grade}</td>
-  <td>{f.sample_count}</td>
-  <td>{f.periodicity.mean_interval:.1f}s</td>
-  <td>{f.periodicity.cv:.4f}</td>
-  <td>{f.periodicity.jitter_ratio:.2f}</td>
+  <td>{_esc(f.dst_port if f.dst_port is not None else '-')}</td>
+  <td class="score">{_esc(f'{f.score:.1f}')}</td>
+  <td>{_esc(f.grade)}</td>
+  <td>{_esc(f.sample_count)}</td>
+  <td>{_esc(f'{f.periodicity.mean_interval:.1f}s')}</td>
+  <td>{_esc(f'{f.periodicity.cv:.4f}')}</td>
+  <td>{_esc(f'{f.periodicity.jitter_ratio:.2f}')}</td>
   <td><ul>{sigs}</ul></td>
 </tr>"""
         )
 
-    top_dst_html = "".join(f"<li>{_esc(d)} — {c} events</li>" for d, c in top_dsts)
-    timeline_html = "".join(f"<li>{_esc(h)}: {c} finding(s)</li>" for h, c in sorted(timeline.items()))
+    top_dst_html = "".join(f"<li>{_esc(d)} — {int(c)} events</li>" for d, c in top_dsts)
+    timeline_html = "".join(f"<li>{_esc(h)}: {int(c)} finding(s)</li>" for h, c in sorted(timeline.items()))
 
     doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
 <title>Beacon Hunter Dashboard</title>
 <style>
   body {{ font-family: system-ui, -apple-system, sans-serif; margin: 2rem; background: #0f172a; color: #e2e8f0; }}
@@ -77,7 +81,7 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
 </head>
 <body>
 <h1>🌧️ Beacon Hunter Dashboard</h1>
-<p class="muted">Generated {datetime.now(timezone.utc).isoformat()} · {len(filtered)} finding(s) above threshold {min_score}</p>
+<p class="muted">Generated {datetime.now(timezone.utc).isoformat()} · {len(filtered)} finding(s) above threshold {int(min_score)}</p>
 
 <div class="grid">
   <div class="card">

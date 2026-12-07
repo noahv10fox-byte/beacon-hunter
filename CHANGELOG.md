@@ -49,6 +49,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `Event.group_key` and business-hours signal tolerate a missing proto/timestamp.
 - JSON ingest now parses float-string numbers (e.g. `"443.0"`) consistently.
 
+## [0.2.1] - 2026-12-06
+
+### Security
+- Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape
+  sequences, C0/C1 control characters, bidi overrides, collapses whitespace and
+  caps field length for every value originating from telemetry.
+- Console output escapes Rich markup and strips terminal escape sequences
+  (blocks terminal escape / log injection from malicious hostnames/UA).
+- HTML report HTML-escapes all dynamic cells and adds a restrictive
+  Content-Security-Policy (`default-src 'none'`) plus `no-referrer`.
+- Markdown report neutralizes link/image/HTML injection (escapes brackets,
+  backticks, pipes, `*`, `_`, and `&`).
+- JSON and SARIF reports sanitize string fields (defense in depth) while staying
+  valid JSON.
+- Added `tests/test_security.py` covering terminal/HTML/Markdown/JSON injection.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

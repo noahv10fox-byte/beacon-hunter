@@ -10,6 +10,7 @@ from beacon_hunter.baseline.baseline import Baseline
 from beacon_hunter.config import Config
 from beacon_hunter.detection.periodicity import PeriodicityResult
 from beacon_hunter.ingest.base import Event
+from beacon_hunter.safe import clean
 
 
 @dataclass
@@ -34,7 +35,10 @@ class SignalSet:
         return sum(s.score * s.weight for s in self.signals) / total_weight
 
     def to_dict(self) -> List[Dict]:
-        return [{"name": s.name, "score": round(s.score, 1), "weight": s.weight, "evidence": s.evidence} for s in self.signals]
+        return [
+            {"name": clean(s.name), "score": round(s.score, 1), "weight": s.weight, "evidence": clean(s.evidence)}
+            for s in self.signals
+        ]
 
 
 def _is_business_hours(ts: datetime, config: Config) -> bool:

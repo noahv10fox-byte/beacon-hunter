@@ -10,6 +10,7 @@ from beacon_hunter.config import Config
 from beacon_hunter.detection.periodicity import PeriodicityResult
 from beacon_hunter.detection.signals import SignalSet
 from beacon_hunter.ingest.base import Event
+from beacon_hunter.safe import clean
 
 
 @dataclass
@@ -37,14 +38,14 @@ class Finding:
 
     def to_dict(self) -> Dict:
         return {
-            "finding_id": self.finding_id,
-            "src_ip": self.src_ip,
-            "dst": self.dst,
+            "finding_id": clean(self.finding_id),
+            "src_ip": clean(self.src_ip),
+            "dst": clean(self.dst),
             "dst_port": self.dst_port,
-            "proto": self.proto,
+            "proto": clean(self.proto),
             "score": round(self.score, 1),
-            "grade": self.grade,
-            "confidence": self.confidence,
+            "grade": clean(self.grade),
+            "confidence": clean(self.confidence),
             "sample_count": self.sample_count,
             "first_seen": self.first_seen.isoformat(),
             "last_seen": self.last_seen.isoformat(),

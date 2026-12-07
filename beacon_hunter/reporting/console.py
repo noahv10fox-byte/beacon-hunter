@@ -9,6 +9,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.safe import clean
 
 console = Console()
 
@@ -39,17 +40,17 @@ def print_findings(findings: List[Finding], min_score: int = 0) -> None:
         top_signal = max(f.signals.signals, key=lambda s: s.score * s.weight, default=None)
         top_name = escape(top_signal.name) if top_signal else "-"
         table.add_row(
-            escape(f.finding_id),
-            escape(f.src_ip),
-            escape(f.dst),
+            escape(clean(f.finding_id)),
+            escape(clean(f.src_ip)),
+            escape(clean(f.dst)),
             str(f.dst_port or "-"),
             f"[{score_color}]{f.score:.1f}[/]",
-            escape(f.grade),
+            escape(clean(f.grade)),
             str(f.sample_count),
             f"{f.periodicity.mean_interval:.1f}s",
             f"{f.periodicity.cv:.3f}",
             f"{f.periodicity.jitter_ratio:.2f}",
-            escape(f.confidence),
+            escape(clean(f.confidence)),
             top_name,
         )
 
@@ -60,7 +61,7 @@ def print_findings(findings: List[Finding], min_score: int = 0) -> None:
     for f in filtered:
         if f.score >= 70:
             console.print(
-                f"\n[bold red]--- {escape(f.finding_id)}: {escape(f.src_ip)} -> {escape(f.dst)} "
+                f"\n[bold red]--- {escape(clean(f.finding_id))}: {escape(clean(f.src_ip))} -> {escape(clean(f.dst))} "
                 f"(score {f.score:.1f}) ---[/bold red]"
             )
             console.print(f"  First seen: {f.first_seen.isoformat()}")
@@ -70,9 +71,9 @@ def print_findings(findings: List[Finding], min_score: int = 0) -> None:
                 f"jitter_ratio={f.periodicity.jitter_ratio:.2f}, periodic={f.periodicity.is_periodic}, "
                 f"jittered={f.periodicity.is_jittered}"
             )
-            console.print(f"  Confidence: {escape(f.confidence)}")
+            console.print(f"  Confidence: {escape(clean(f.confidence))}")
             for s in f.signals.signals:
                 if s.score > 0:
                     console.print(
-                        f"  [yellow]{escape(s.name)}[/yellow] ({s.score:.0f} x {s.weight}): {escape(s.evidence)}"
+                        f"  [yellow]{escape(clean(s.name))}[/yellow] ({s.score:.0f} x {s.weight}): {escape(clean(s.evidence))}"
                     )

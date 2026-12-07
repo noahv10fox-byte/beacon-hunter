@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import List
 
 from beacon_hunter import __version__
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.safe import clean
+
+# Markdown/HTML structural characters that could break the document or inject
+# links/images/HTML when they appear in attacker-controlled fields.
+_MD_SPECIAL = re.compile(r"([\\`|\[\]*_])")
+_ANGLE = re.compile(r"[<>]")
 
 
-def _esc(s) -> str:
-    return str(s).replace("|", "\\|")
+def _md(value) -> str:
+    """Sanitize control chars and neutralize Markdown/HTML injection."""
+    s = clean(value)
+    s = s.replace("&", "&amp;")
+    s = _ANGLE.sub(lambda m: "&lt;" if m.group(0) == "<" else "&gt;", s)
+    s = _MD_SPECIAL.sub(r"\\\1", s)
+    return s
 
 
 def write_markdown(findings: List[Finding], path: str, min_score: int = 0) -> None:
@@ -21,7 +33,7 @@ def write_markdown(findings: List[Finding], path: str, min_score: int = 0) -> No
         "# Beacon Hunter Report",
         "",
         f"Generated {datetime.now(timezone.utc).isoformat()} · "
-        f"beacon-hunter v{__version__} · {len(filtered)} finding(s) ≥ {min_score}",
+        f"beacon-hunter v{__version__} · {len(filtered)} finding(s) ≥ {int(min_score)}",
         "",
     ]
 
@@ -34,8 +46,8 @@ def write_markdown(findings: List[Finding], path: str, min_score: int = 0) -> No
         ]
         for f in filtered:
             lines.append(
-                f"| {_esc(f.finding_id)} | {_esc(f.src_ip)} | {_esc(f.dst)} | {f.dst_port or '-'} | "
-                f"{f.score:.1f} | {f.grade} | {f.confidence} | {f.sample_count} | "
+                f"| {_md(f.finding_id)} | {_md(f.src_ip)} | {_md(f.dst)} | {f.dst_port if f.dst_port is not None else '-'} | "
+                f"{f.score:.1f} | {_md(f.grade)} | {_md(f.confidence)} | {int(f.sample_count)} | "
                 f"{f.periodicity.mean_interval:.1f}s | {f.periodicity.cv:.3f} | {f.periodicity.jitter_ratio:.2f} |"
             )
         lines.append("")
@@ -43,10 +55,10 @@ def write_markdown(findings: List[Finding], path: str, min_score: int = 0) -> No
             fired = [s for s in f.signals.signals if s.score > 0]
             if not fired:
                 continue
-            lines.append(f"### {f.finding_id}: `{f.src_ip}` → `{f.dst}:{f.dst_port or '*'}`")
+            lines.append(f"### {_md(f.finding_id)}: `{_md(f.src_ip)}` → `{_md(f.dst)}:{f.dst_port or '*'}`")
             lines.append("")
             for s in fired:
-                lines.append(f"- **{s.name}** ({s.score:.0f}×{s.weight}): {s.evidence}")
+                lines.append(f"- **{_md(s.name)}** ({s.score:.0f}×{s.weight}): {_md(s.evidence)}")
             lines.append("")
 
     lines += [

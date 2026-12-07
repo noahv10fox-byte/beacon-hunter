@@ -13,9 +13,15 @@ individuals without a lawful basis and explicit authorization.
   choose. It makes no network connections.
 - Findings may contain internal IP addresses and hostnames. Treat reports as
   sensitive operational data and store/transmit them accordingly.
-- HTML/Markdown reports escape untrusted fields (destination, user-agent) before
-  rendering to reduce injection risk. Do not treat generated reports as trusted
-  input to another system without validation.
+- All report outputs sanitize untrusted fields: control/ANSI/bidi characters are
+  stripped, field length is capped, and each format escapes for its context
+  (HTML-escape, Markdown/HTML neutralization, Rich markup escape). HTML reports
+  also ship a restrictive Content-Security-Policy (`default-src 'none'`).
+- Beacon Hunter makes no network connections and does not execute telemetry
+  content. It still does not treat telemetry as trusted for business logic:
+  findings are heuristic.
+- Do not treat generated reports as trusted input to another system without
+  validation.
 
 ## Threat model (what this tool defends against)
 
