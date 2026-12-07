@@ -8,6 +8,8 @@
 
 Blue-team detection tool: ingests authorized proxy/DNS/firewall/Zeek logs, learns a baseline of normal traffic, and flags destinations that communicate with suspicious regularity (including jittered beacons), unusual volume, or anomalous context.
 
+![Beacon Hunter dashboard](docs/dashboard.png)
+
 ## ⚠️ Scope and authorization
 
 Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you are authorized to access. It does **not** capture, intercept, or exfiltrate traffic. It does not execute code on remote hosts. It does not attempt to access accounts or systems without permission.

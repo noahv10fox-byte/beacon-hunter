@@ -28,6 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `--since`/`--until` analysis windows and `--dedupe` for overlapping logs.
 - `config-check` command: prints effective settings, rejects unknown keys and
   out-of-range values (min_samples, jitter tolerance, business hours, timezone).
+- Dashboard screenshot (`docs/dashboard.png`) in the README.
 - Coverage gate (80%) in CI, a tag-triggered release workflow (pip-audit,
   build, twine check, GitHub release), `CODE_OF_CONDUCT.md`, `CITATION.cff`,
   `.editorconfig` and README badges.
