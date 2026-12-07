@@ -10,18 +10,124 @@ from .base import Event, parse_ts
 from .io_utils import open_text
 
 # Mapping of common CSV column names to normalized fields
+# Column synonyms for common exports: generic proxies, Cloudflare/nginx,
+# Palo Alto, Fortinet, AWS VPC Flow Logs and Zeek-as-CSV. Matching is
+# case-insensitive and ignores surrounding whitespace.
 COLUMN_ALIASES = {
-    "ts": ["timestamp", "time", "datetime", "ts", "date", "event_time", "log_time"],
-    "src_ip": ["src_ip", "source_ip", "src", "source", "client_ip", "client", "origin"],
-    "dst": ["dst", "destination", "dest", "host", "domain", "url_host", "target", "remote", "query"],
-    "dst_port": ["dst_port", "port", "dest_port", "destination_port", "remote_port"],
-    "proto": ["proto", "protocol"],
-    "bytes_sent": ["bytes_sent", "sent", "tx_bytes", "upload", "request_size"],
-    "bytes_received": ["bytes_received", "received", "rx_bytes", "download", "response_size", "size"],
-    "user_agent": ["user_agent", "ua", "agent"],
-    "method": ["method", "http_method", "request_method"],
-    "status_code": ["status", "status_code", "response_code", "http_status"],
+    "ts": [
+        "timestamp",
+        "time",
+        "datetime",
+        "ts",
+        "date",
+        "event_time",
+        "log_time",
+        "eventtime",
+        "start",
+        "start_time",
+        "@timestamp",
+        "receive_time",
+        "edge_start_timestamp",
+        "edgestarttimestamp",
+    ],
+    "src_ip": [
+        "src_ip",
+        "source_ip",
+        "src",
+        "source",
+        "client_ip",
+        "client",
+        "origin",
+        "srcaddr",
+        "source_address",
+        "sourceaddress",
+        "src_addr",
+        "c_ip",
+        "s_ip",
+        "clientip",
+        "client_addr",
+    ],
+    "dst": [
+        "dst",
+        "destination",
+        "dest",
+        "host",
+        "domain",
+        "url_host",
+        "target",
+        "remote",
+        "query",
+        "dstaddr",
+        "destination_address",
+        "destinationaddress",
+        "dst_addr",
+        "d_ip",
+        "snihost",
+        "sni",
+        "cs_host",
+        "http_host",
+        "fqdn",
+        "clientrequesthost",
+        "server_name",
+    ],
+    "dst_port": [
+        "dst_port",
+        "port",
+        "dest_port",
+        "destination_port",
+        "remote_port",
+        "dstport",
+        "destport",
+        "d_port",
+    ],
+    "proto": ["proto", "protocol", "transport"],
+    "bytes_sent": [
+        "bytes_sent",
+        "sent",
+        "tx_bytes",
+        "upload",
+        "request_size",
+        "bytes",
+        "srcbytes",
+        "cs_bytes",
+        "sent_bytes",
+    ],
+    "bytes_received": [
+        "bytes_received",
+        "received",
+        "rx_bytes",
+        "download",
+        "response_size",
+        "size",
+        "dstbytes",
+        "sc_bytes",
+        "received_bytes",
+    ],
+    "user_agent": [
+        "user_agent",
+        "ua",
+        "agent",
+        "useragent",
+        "c_user_agent",
+        "http_user_agent",
+        "clientrequestuseragent",
+    ],
+    "method": ["method", "http_method", "request_method", "cs_method", "clientrequestmethod"],
+    "status_code": [
+        "status",
+        "status_code",
+        "response_code",
+        "http_status",
+        "sc_status",
+        "edgeresponsestatus",
+    ],
 }
+
+
+def _norm_header(value: str) -> str:
+    """Normalize a header for matching: lowercase, spaces/dashes to underscores."""
+    return "_".join(str(value or "").strip().lower().replace("-", " ").split())
+
 
 _DELIMITER_CANDIDATES = ",;\t|"
 
@@ -71,12 +177,17 @@ def to_port(value: Any) -> Optional[int]:
 
 
 def _find_col(headers: List[str], field: str) -> Optional[str]:
-    # Headers can contain None (trailing delimiters produce an unnamed column).
-    headers_l = [(h or "").strip().lower() for h in headers]
+    # Headers can contain None (trailing delimiters produce an unnamed column)
+    # and human wording such as "Source address" or "Receive Time".
+    normalized = [_norm_header(h) for h in headers]
+    compact = [h.replace("_", "") for h in normalized]
     for alias in COLUMN_ALIASES.get(field, []):
         alias_l = alias.lower()
-        if alias_l in headers_l:
-            return headers[headers_l.index(alias_l)]
+        if alias_l in normalized:
+            return headers[normalized.index(alias_l)]
+        alias_c = alias_l.replace("_", "")
+        if alias_c in compact:
+            return headers[compact.index(alias_c)]
     return None
 
 
@@ -116,10 +227,21 @@ def event_from_row(row: Dict[str, Any], mapping: Dict[str, Optional[str]], sourc
 
 
 def _detect_delimiter(sample: str) -> str:
-    try:
-        return csv.Sniffer().sniff(sample, delimiters=_DELIMITER_CANDIDATES).delimiter
-    except csv.Error:
+    """Detect the column delimiter, including space-separated exports (AWS VPC)."""
+    first_line = next((line for line in sample.splitlines() if line.strip()), "")
+    if not first_line:
         return ","
+    # Trust the first delimiter that actually appears in the header line; this
+    # avoids Sniffer picking a space inside a quoted CSV field.
+    for delimiter in _DELIMITER_CANDIDATES:
+        if delimiter in first_line:
+            try:
+                return csv.Sniffer().sniff(sample, delimiters=delimiter).delimiter
+            except csv.Error:
+                return delimiter
+    if first_line.count(" ") >= 3:
+        return " "
+    return ","
 
 
 def parse_csv(path: str, delimiter: Optional[str] = None) -> List[Event]:

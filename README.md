@@ -14,7 +14,8 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 
 ## Features (v0.3)
 
-- **Multi-source ingest**: CSV (delimiter auto-detected), JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log; transparent `.gz` decompression; multiple input files per run.
+- **Multi-source ingest**: CSV (comma/semicolon/tab/pipe/space auto-detected), JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log; transparent `.gz` decompression; multiple input files per run.
+- **Works with real exports out of the box**: column synonyms for generic proxies, Cloudflare Logpush CSV, Palo Alto, Fortinet and AWS VPC Flow Logs (space-delimited, `srcaddr`/`dstaddr`/`dstport`).
 - **Periodicity detection**: interval analysis (mean, std, CV, dominant period) per (src, dst, port/proto).
 - **Jitter-tolerant detection**: flags beacons with variable intervals using a configurable jitter tolerance (`jitter_tolerance`, `jitter_min_ratio`) and autocorrelation.
 - **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
@@ -49,6 +50,10 @@ beacon-hunter analyze ./logs/day1.csv.gz ./logs/day2.csv.gz --format csv
 
 # Analyze Zeek conn.log
 beacon-hunter analyze ./logs/conn.log --format zeek
+
+# AWS VPC Flow Logs (space-separated header) and Palo Alto CSV exports
+beacon-hunter analyze ./logs/vpc-flow.log --format csv
+beacon-hunter analyze ./logs/paloalto.csv --format csv
 
 # With a baseline and a config
 beacon-hunter analyze ./logs/proxy.csv --baseline ./baseline.json --config ./beacon-hunter.yaml

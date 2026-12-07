@@ -37,6 +37,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - Docker image (non-root, `selftest` as default command), `.dockerignore`,
   pre-commit hooks, issue/PR templates, and a packaging CI job.
 
+### Added
+- Out-of-the-box parsing for AWS VPC Flow Logs (space-delimited), Palo Alto and
+  Cloudflare-style CSV exports: header normalization ("Source address",
+  "Receive Time") and many more column synonyms.
+
 ### Changed
 - Business-hours signal now evaluates timestamps in a configurable timezone
   (`timezone:` in config, `--tz` on the CLI, IANA name or fixed offset) instead
