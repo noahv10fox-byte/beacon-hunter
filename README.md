@@ -35,6 +35,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Analysis windows**: `--since`/`--until` bound the events analyzed, `--tz` selects the timezone used for business hours, and `--dedupe` drops duplicate rows from overlapping logs.
 - **Config validation**: `config-check` prints effective settings and fails on unknown keys or out-of-range values.
 - **Triage workflow**: stable finding fingerprints plus `--ack-file` to hide already-triaged noise while keeping the CI gate meaningful.
+- **Observability**: `--metrics-out` writes Prometheus textfile metrics (findings by confidence, top score, suppressed count) for Grafana/alerting without any network code.
 
 ## Install
 
@@ -98,6 +99,9 @@ beacon-hunter analyze ./logs/proxy.csv --ioc-file ./threat_intel/iocs.txt
 
 # Verify the installation works end-to-end (synthetic scenarios)
 beacon-hunter selftest
+
+# Feed a dashboard: Prometheus textfile metrics for this run
+beacon-hunter analyze ./logs/proxy.csv --metrics-out /var/lib/node_exporter/textfile/beacon.prom
 
 # Re-render a saved JSON report into any format without re-running detection
 beacon-hunter report findings.json -f html -o report.html
@@ -226,6 +230,14 @@ stream_window_seconds: 3600
 5. **Score & confidence**: weighted combination of signals into a 0-100 score plus a confidence label (high/medium/low) that combines periodicity, score, and IOC reputation. Signals that cannot be evaluated (no baseline, no user-agent data) are reported as `applicable: false` and excluded from the average, so missing context never lowers an otherwise strong detection.
 6. **DNS module**: groups DNS queries by (src, base domain) and flags periodic + DGA-like patterns (long/high-entropy subdomains, many unique subdomains).
 7. **Report**: findings with evidence (timestamps, intervals, per-signal score breakdown, ATT&CK tags) as table/JSON/SARIF/HTML/CSV/Markdown.
+
+## Detection quality
+
+`tests/test_accuracy.py` runs a labelled synthetic benchmark at default settings:
+14 beacons (fixed and +/-20% jittered), 10 random-traffic hosts, and 2 allowlisted
+periodic services. It asserts **100% beacon recall, zero noise false positives and
+zero allowlist false positives**, so a scoring change that trades away precision
+for recall fails CI.
 
 ## Project layout
 

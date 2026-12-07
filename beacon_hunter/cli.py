@@ -33,6 +33,7 @@ from beacon_hunter.reporting.dns_report import write_dns_json
 from beacon_hunter.reporting.html_report import write_html
 from beacon_hunter.reporting.json_report import write_json
 from beacon_hunter.reporting.markdown_report import write_markdown
+from beacon_hunter.reporting.metrics import write_prometheus
 from beacon_hunter.reporting.sarif import write_sarif
 from beacon_hunter.safe import clean
 from beacon_hunter.stream import LineTailer
@@ -316,6 +317,12 @@ def main():
     default=None,
     help="JSON list of acknowledged finding fingerprints to hide",
 )
+@click.option(
+    "--metrics-out",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="Write Prometheus textfile metrics here",
+)
 def analyze(
     paths,
     fmt,
@@ -338,6 +345,7 @@ def analyze(
     dedupe,
     allow_empty,
     ack_file,
+    metrics_out,
 ):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
@@ -392,6 +400,10 @@ def analyze(
 
     if suppressed_count:
         console.print(f"[dim]{suppressed_count} finding(s) hidden by ack file[/dim]")
+
+    if metrics_out:
+        write_prometheus(findings, metrics_out, min_score=config.min_score, suppressed=suppressed_count)
+        console.print(f"[green]Metrics written to {metrics_out}[/green]")
 
     if actionable:
         console.print(
