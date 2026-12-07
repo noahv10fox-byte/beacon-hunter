@@ -142,3 +142,16 @@ def test_top_limits_table_rows():
     assert res.exit_code in (0, 1)
     # one table row plus at most one detail heading
     assert res.output.count("BH-") <= 2
+
+
+def test_json_summary_block(tmp_path):
+    from beacon_hunter.reporting.json_report import write_json
+
+    f = _finding()
+    out = tmp_path / "r.json"
+    write_json([f], str(out), 0)
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert "summary" in data
+    assert sum(data["summary"]["by_confidence"].values()) == 1
+    assert data["summary"]["top_hosts"][0]["src_ip"] == "10.0.0.5"
+    assert data["summary"]["top_hosts"][0]["max_score"] > 0

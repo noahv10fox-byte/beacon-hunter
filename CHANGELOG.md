@@ -71,6 +71,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   jittered beacon, random noise, allowlist dampening, DNS DGA) and exits non-zero
   on failure — a quick install/health check.
 - `--top N` to limit table output to the highest-scoring findings.
+- JSON report now includes a `summary` block with findings by confidence and the
+  top source hosts by max score.
+- Repository polish: `Dockerfile` (non-root, `selftest` default), `.dockerignore`,
+  `.pre-commit-config.yaml`, and GitHub issue/PR templates.
 
 ### Security
 - Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape

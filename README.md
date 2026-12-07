@@ -153,6 +153,26 @@ beacon-hunter/
   SECURITY.md / CONTRIBUTING.md / CHANGELOG.md / LICENSE
 ```
 
+## Docker
+
+```shell
+docker build -t beacon-hunter .
+docker run --rm beacon-hunter selftest
+# analyze a mounted log directory (read-only)
+docker run --rm -v "$PWD/logs:/logs:ro" beacon-hunter analyze /logs/proxy.csv --format csv --min-score 70
+```
+
+The image runs as an unprivileged user and performs no network calls.
+
+## Development
+
+```shell
+pip install -e ".[dev]"
+pre-commit install   # ruff lint + trailing whitespace / EOF / YAML checks on commit
+ruff check .
+pytest -q
+```
+
 ## Contributing
 
 PRs welcome. Run tests:
