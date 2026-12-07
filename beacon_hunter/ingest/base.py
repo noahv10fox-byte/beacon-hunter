@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+# datetime supports years 1..9999; these are the epoch bounds (seconds).
+_MIN_EPOCH = -62135596800.0   # 0001-01-01T00:00:00Z
+_MAX_EPOCH = 253402300799.0   # 9999-12-31T23:59:59Z
 
 
 @dataclass
@@ -31,29 +36,50 @@ class Event:
     @property
     def group_key(self) -> str:
         port = self.dst_port if self.dst_port is not None else 0
-        return f"{self.src_ip}|{self.dst}|{port}|{self.proto.lower()}"
+        proto = (self.proto or "tcp").lower()
+        return f"{self.src_ip}|{self.dst}|{port}|{proto}"
+
+
+def _from_epoch(value: float) -> Optional[datetime]:
+    """Convert an epoch (seconds or milliseconds) to a UTC datetime, safely."""
+    try:
+        val = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(val):
+        return None
+    # Heuristic: values beyond ~year 33658 in seconds are treated as milliseconds.
+    if val > 1e12:
+        val = val / 1000.0
+    if val < _MIN_EPOCH or val > _MAX_EPOCH:
+        return None
+    try:
+        return datetime.fromtimestamp(val, tz=timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return None
+
 
 def parse_ts(value: Any) -> Optional[datetime]:
-    """Parse a timestamp value into a UTC datetime."""
+    """Parse a timestamp value into a UTC datetime. Returns None when unparseable."""
     if value is None:
         return None
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, bool):
+        return None
     if isinstance(value, (int, float)):
-        # Support seconds or milliseconds
-        val = float(value)
-        if val > 1e12:  # ms
-            val = val / 1000.0
-        return datetime.fromtimestamp(val, tz=timezone.utc)
+        return _from_epoch(value)
     if isinstance(value, str):
         s = value.strip()
         if not s or s == "-":
             return None
-        # Try epoch
+        # Try epoch only when the string is a finite number.
         try:
-            return parse_ts(float(s))
+            f = float(s)
         except ValueError:
-            pass
+            f = None
+        if f is not None and math.isfinite(f):
+            return _from_epoch(f)
         # ISO-like
         for fmt in (
             "%Y-%m-%dT%H:%M:%S.%fZ",
@@ -72,9 +98,9 @@ def parse_ts(value: Any) -> Optional[datetime]:
         # fromisoformat fallback
         try:
             dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-        except Exception:
+        except (ValueError, TypeError):
             return None
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
     return None
 
 

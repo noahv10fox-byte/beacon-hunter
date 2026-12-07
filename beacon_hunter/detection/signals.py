@@ -174,7 +174,7 @@ def compute_signals(
     ss.signals.append(Signal(name="small_payload", score=30.0 if small_beacon else 0.0, weight=0.05, evidence=small_evidence))
 
     # 10. Time-window signal: beacons operating only during business hours are stealthier
-    bh_count = sum(1 for e in events if _is_business_hours(e.ts, config))
+    bh_count = sum(1 for e in events if e.ts is not None and _is_business_hours(e.ts, config))
     bh_ratio = bh_count / len(events) if events else 0.0
     stealthy = 0.3 < bh_ratio < 0.85  # not all, not none -> suspiciously scoped
     tw_evidence = f"{bh_count}/{len(events)} events in business hours ({bh_ratio:.0%})"

@@ -55,6 +55,44 @@ class Config:
     output_format: str = "table"
     output_file: Optional[str] = None
 
+    def __post_init__(self) -> None:
+        """Coerce obviously-wrong scalar types from YAML (e.g. quoted numbers)."""
+        int_fields = (
+            "min_score", "baseline_window_days", "min_samples",
+            "business_hours_start", "business_hours_end",
+            "dns_long_subdomain_len", "dns_min_unique_subdomains",
+            "stream_window_seconds",
+        )
+        float_fields = (
+            "periodicity_cv_threshold", "jitter_tolerance", "jitter_min_ratio",
+            "volume_anomaly_ratio", "dns_entropy_threshold", "stream_poll_seconds",
+        )
+        for name in int_fields:
+            val = getattr(self, name)
+            if isinstance(val, str):
+                try:
+                    setattr(self, name, int(float(val)))
+                except (ValueError, TypeError):
+                    pass
+        for name in float_fields:
+            val = getattr(self, name)
+            if isinstance(val, str):
+                try:
+                    setattr(self, name, float(val))
+                except (ValueError, TypeError):
+                    pass
+        # Normalize port lists to ints if they came in as strings
+        for name in ("unusual_ports", "common_ports", "business_days"):
+            val = getattr(self, name)
+            if isinstance(val, (list, tuple)):
+                coerced = []
+                for item in val:
+                    try:
+                        coerced.append(int(item))
+                    except (ValueError, TypeError):
+                        coerced.append(item)
+                setattr(self, name, coerced)
+
     @classmethod
     def from_file(cls, path: str) -> "Config":
         if yaml is None:
@@ -62,8 +100,14 @@ class Config:
         p = Path(path)
         if not p.exists():
             return cls()
-        with p.open("r", encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
+        try:
+            with p.open("r", encoding="utf-8") as f:
+                data = yaml.safe_load(f) or {}
+        except yaml.YAMLError as exc:  # pragma: no cover - depends on PyYAML
+            raise ValueError(f"Invalid YAML config {path}: {exc}") from exc
+        if not isinstance(data, dict):
+            # A list/scalar config is invalid; fall back to defaults instead of crashing.
+            return cls()
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
     @classmethod

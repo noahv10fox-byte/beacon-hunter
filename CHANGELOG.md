@@ -38,6 +38,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - Duplicate docstring in the SARIF writer.
 - DNS findings now respect the allowlist to avoid flagging known-good periodic
   resolution.
+- `parse_ts` no longer crashes on `NaN`/`inf`/out-of-range epochs (returns None).
+- Non-dict or syntactically invalid YAML configs no longer crash; numeric config
+  values given as strings are coerced, and invalid config yields a clean CLI error.
+- Directory paths passed as telemetry/config/baseline are rejected cleanly instead
+  of raising `IsADirectoryError`; corrupt baseline JSON gives a clean CLI error.
+- Streaming mode tolerates the log file being rotated/deleted mid-run.
+- Rich console output escapes destination/host/user-agent fields to prevent
+  terminal markup injection from untrusted telemetry.
+- `Event.group_key` and business-hours signal tolerate a missing proto/timestamp.
+- JSON ingest now parses float-string numbers (e.g. `"443.0"`) consistently.
 
 ## [0.1.0] - 2026-12-05
 

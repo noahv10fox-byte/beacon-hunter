@@ -6,7 +6,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 from .base import Event, parse_ts
-from .csv_ingest import COLUMN_ALIASES
+from .csv_ingest import COLUMN_ALIASES, to_int
 
 
 def _get_field(obj: Dict[str, Any], field: str) -> Any:
@@ -24,12 +24,7 @@ def _get_field(obj: Dict[str, Any], field: str) -> Any:
 
 
 def _coerce_int(v: Any) -> Optional[int]:
-    if v is None or v == "" or v == "-":
-        return None
-    try:
-        return int(v)
-    except (ValueError, TypeError):
-        return None
+    return to_int(v)
 
 
 def _event_from_obj(obj: Dict[str, Any]) -> Event:

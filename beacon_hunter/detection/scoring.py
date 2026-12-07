@@ -83,6 +83,8 @@ def score_finding(
     finding_counter: int = 0,
 ) -> Finding:
     """Build a Finding from events + periodicity + signals."""
+    if not events:
+        raise ValueError("score_finding requires at least one event")
     events_sorted = sorted(events, key=lambda e: e.ts)
     first = events_sorted[0].ts
     last = events_sorted[-1].ts

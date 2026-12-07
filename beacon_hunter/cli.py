@@ -34,6 +34,22 @@ from beacon_hunter.reporting.sarif import write_sarif
 console = Console()
 
 
+def _load_config(config_path):
+    """Load config, converting invalid YAML into a clean CLI error."""
+    try:
+        return Config.load(config_path)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _load_baseline(baseline_path):
+    """Load a baseline JSON file, converting corruption into a clean CLI error."""
+    try:
+        return Baseline.load(baseline_path)
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(f"Could not read baseline {baseline_path}: {exc}") from exc
+
+
 def _load_events(path: str, fmt: str, dns: bool = False) -> List[Event]:
     if fmt == "csv":
         return parse_csv(path)
@@ -156,18 +172,18 @@ def main():
 
 
 @main.command()
-@click.argument("path", type=click.Path(exists=True))
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv", help="Input format")
-@click.option("--baseline", "baseline_path", type=click.Path(exists=True), default=None, help="Baseline JSON file")
-@click.option("--config", "config_path", type=click.Path(exists=True), default=None, help="Config file")
+@click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Baseline JSON file")
+@click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Config file")
 @click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
 @click.option("--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)")
 @click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
 @click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown"]), default="table")
-@click.option("-o", "--output", type=click.Path(), default=None, help="Output file path")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, ioc_list, output_format, output):
     """Analyze telemetry for beaconing patterns (batch)."""
-    config = Config.load(config_path)
+    config = _load_config(config_path)
     if min_score is not None:
         config.min_score = min_score
     if jitter_tolerance is not None:
@@ -180,7 +196,7 @@ def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, 
         console.print("[yellow]No valid events parsed.[/yellow]")
         sys.exit(0)
 
-    baseline = Baseline.load(baseline_path) if baseline_path else None
+    baseline = _load_baseline(baseline_path) if baseline_path else None
     findings = _analyze_groups(events, config, baseline)
     actionable = [f for f in findings if f.score >= config.min_score]
 
@@ -193,14 +209,14 @@ def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, 
 
 
 @main.command("analyze-dns")
-@click.argument("path", type=click.Path(exists=True))
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
-@click.option("--config", "config_path", type=click.Path(exists=True), default=None)
+@click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option("--min-score", type=int, default=60)
-@click.option("-o", "--output", type=click.Path(), default=None)
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
 def analyze_dns(path, fmt, config_path, min_score, output):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""
-    config = Config.load(config_path)
+    config = _load_config(config_path)
     events = normalize_events(_load_events(path, fmt, dns=True))
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
@@ -273,23 +289,23 @@ def analyze_dns(path, fmt, config_path, min_score, output):
 
 
 @main.command("analyze-stream")
-@click.argument("path", type=click.Path(exists=True))
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="json")
-@click.option("--config", "config_path", type=click.Path(exists=True), default=None)
-@click.option("--baseline", "baseline_path", type=click.Path(exists=True), default=None)
+@click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
+@click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option("--min-score", type=int, default=None)
 @click.option("--poll", type=float, default=None, help="Poll interval seconds")
 @click.option("--window-seconds", type=int, default=None, help="Rolling window size in seconds")
 def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, window_seconds):
     """Follow a growing log file and alert on beaconing (streaming/incremental)."""
-    config = Config.load(config_path)
+    config = _load_config(config_path)
     if min_score is not None:
         config.min_score = min_score
     if poll is not None:
         config.stream_poll_seconds = poll
     if window_seconds is not None:
         config.stream_window_seconds = window_seconds
-    baseline = Baseline.load(baseline_path) if baseline_path else None
+    baseline = _load_baseline(baseline_path) if baseline_path else None
 
     console.print(
         f"[cyan]Streaming {path} (format={fmt}, window={config.stream_window_seconds}s, "
@@ -303,17 +319,26 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
     try:
         while True:
             p = Path(path)
-            size = p.stat().st_size
+            try:
+                size = p.stat().st_size
+            except FileNotFoundError:
+                # file rotated away mid-stream; wait for it to reappear
+                time.sleep(config.stream_poll_seconds)
+                continue
             if size < seen_offsets:
                 # file rotated/truncated
                 seen_offsets = 0
                 buffer = []
                 header_line = None
             if size > seen_offsets:
-                with p.open("r", encoding="utf-8", errors="replace") as fh:
-                    fh.seek(seen_offsets)
-                    chunk = fh.read()
-                    seen_offsets = fh.tell()
+                try:
+                    with p.open("r", encoding="utf-8", errors="replace") as fh:
+                        fh.seek(seen_offsets)
+                        chunk = fh.read()
+                        seen_offsets = fh.tell()
+                except FileNotFoundError:
+                    time.sleep(config.stream_poll_seconds)
+                    continue
                 new_lines = chunk.splitlines()
                 if fmt == "csv":
                     if header_line is None:
@@ -364,9 +389,9 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
 
 
 @main.command()
-@click.argument("path", type=click.Path(exists=True))
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
-@click.option("--output", "-o", type=click.Path(), default="baseline.json")
+@click.option("--output", "-o", type=click.Path(dir_okay=False), default="baseline.json")
 @click.option("--window-days", type=int, default=7)
 def baseline(path, fmt, output, window_days):
     """Build a baseline from historical telemetry."""

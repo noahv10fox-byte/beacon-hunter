@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import List
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from beacon_hunter.detection.scoring import Finding
@@ -36,19 +37,19 @@ def print_findings(findings: List[Finding], min_score: int = 0) -> None:
     for f in sorted(filtered, key=lambda x: x.score, reverse=True):
         score_color = "red" if f.score >= 80 else "yellow" if f.score >= 60 else "green"
         top_signal = max(f.signals.signals, key=lambda s: s.score * s.weight, default=None)
-        top_name = top_signal.name if top_signal else "-"
+        top_name = escape(top_signal.name) if top_signal else "-"
         table.add_row(
-            f.finding_id,
-            f.src_ip,
-            f.dst,
+            escape(f.finding_id),
+            escape(f.src_ip),
+            escape(f.dst),
             str(f.dst_port or "-"),
             f"[{score_color}]{f.score:.1f}[/]",
-            f.grade,
+            escape(f.grade),
             str(f.sample_count),
             f"{f.periodicity.mean_interval:.1f}s",
             f"{f.periodicity.cv:.3f}",
             f"{f.periodicity.jitter_ratio:.2f}",
-            f.confidence,
+            escape(f.confidence),
             top_name,
         )
 
@@ -58,12 +59,20 @@ def print_findings(findings: List[Finding], min_score: int = 0) -> None:
     # Detailed breakdown for high-scoring findings
     for f in filtered:
         if f.score >= 70:
-            console.print(f"\n[bold red]--- {f.finding_id}: {f.src_ip} -> {f.dst} (score {f.score:.1f}) ---[/bold red]")
+            console.print(
+                f"\n[bold red]--- {escape(f.finding_id)}: {escape(f.src_ip)} -> {escape(f.dst)} "
+                f"(score {f.score:.1f}) ---[/bold red]"
+            )
             console.print(f"  First seen: {f.first_seen.isoformat()}")
             console.print(f"  Last seen:  {f.last_seen.isoformat()}")
-            console.print(f"  Periodicity: CV={f.periodicity.cv:.4f}, mean_interval={f.periodicity.mean_interval:.1f}s, "
-                          f"jitter_ratio={f.periodicity.jitter_ratio:.2f}, periodic={f.periodicity.is_periodic}, jittered={f.periodicity.is_jittered}")
-            console.print(f"  Confidence: {f.confidence}")
+            console.print(
+                f"  Periodicity: CV={f.periodicity.cv:.4f}, mean_interval={f.periodicity.mean_interval:.1f}s, "
+                f"jitter_ratio={f.periodicity.jitter_ratio:.2f}, periodic={f.periodicity.is_periodic}, "
+                f"jittered={f.periodicity.is_jittered}"
+            )
+            console.print(f"  Confidence: {escape(f.confidence)}")
             for s in f.signals.signals:
                 if s.score > 0:
-                    console.print(f"  [yellow]{s.name}[/yellow] ({s.score:.0f} x {s.weight}): {s.evidence}")
+                    console.print(
+                        f"  [yellow]{escape(s.name)}[/yellow] ({s.score:.0f} x {s.weight}): {escape(s.evidence)}"
+                    )
