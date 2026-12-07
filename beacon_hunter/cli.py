@@ -19,6 +19,7 @@ from rich.table import Table
 
 from beacon_hunter import __version__
 from beacon_hunter.baseline.baseline import Baseline, build_baseline
+from beacon_hunter.campaigns import build_campaigns
 from beacon_hunter.config import Config, resolve_timezone
 from beacon_hunter.detection.dns_beacon import analyze_dns_events
 from beacon_hunter.detection.periodicity import analyze_periodicity
@@ -41,6 +42,23 @@ from beacon_hunter.reporting.sarif import write_sarif
 from beacon_hunter.safe import clean
 from beacon_hunter.stream import LineTailer
 from beacon_hunter.suppress import fingerprint_of, is_suppressed, load_suppressions
+
+
+def _force_utf8_console() -> None:
+    """Best-effort UTF-8 output on Windows so box-drawing tables render."""
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        if not getattr(stream, "isatty", lambda: False)():
+            continue  # redirected output keeps the caller's encoding
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            continue
+
 
 console = Console()
 
@@ -257,7 +275,7 @@ def _write_report(
 @click.version_option(version=__version__)
 def main():
     """Beacon Hunter — detect periodic beaconing in authorized telemetry."""
-    pass
+    _force_utf8_console()
 
 
 @main.command()
@@ -781,6 +799,70 @@ def report_cmd(input, output_format, output, min_score):
     _write_report(findings, output_format, output, min_score)
 
 
+@main.command("ack")
+@click.argument("input", type=click.Path(exists=True, dir_okay=False))
+@click.option("--id", "finding_ids", multiple=True, help="Finding id to acknowledge (repeatable)")
+@click.option(
+    "--min-score", type=int, default=0, show_default=True, help="Only acknowledge at/above this score"
+)
+@click.option("--reason", default="triaged", show_default=True, help="Reason recorded with each fingerprint")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default="ack.json", show_default=True)
+def ack_cmd(input, finding_ids, min_score, reason, output):
+    """Add findings to an ack file so later runs hide them (fingerprint based)."""
+    findings = _read_findings_file(input)
+    wanted = set(finding_ids)
+    selected = [
+        finding
+        for finding in findings
+        if finding.score >= min_score and (not wanted or finding.finding_id in wanted)
+    ]
+    if not selected:
+        console.print("[yellow]No finding matched; nothing acknowledged.[/yellow]")
+        raise SystemExit(1)
+
+    entries: List[Dict] = []
+    target = Path(output)
+    if target.exists():
+        try:
+            existing = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise click.ClickException(f"{output} is not valid JSON: {exc}") from exc
+        if isinstance(existing, dict):
+            if isinstance(existing.get("noise"), dict):
+                existing = existing["noise"]
+            else:
+                existing = existing.get("suppressed") or []
+        if isinstance(existing, dict):
+            entries = [{"fingerprint": key, "reason": value} for key, value in existing.items()]
+        elif isinstance(existing, list):
+            entries = [entry for entry in existing if isinstance(entry, dict)]
+
+    known = {str(entry.get("fingerprint", "")).lower() for entry in entries}
+    added = 0
+    for finding in selected:
+        fingerprint = fingerprint_of(finding)
+        if fingerprint in known:
+            continue
+        entries.append(
+            {
+                "fingerprint": fingerprint,
+                "reason": clean(reason),
+                "dst": clean(finding.dst),
+                "src_ip": clean(finding.src_ip),
+                "finding_id": clean(finding.finding_id),
+            }
+        )
+        known.add(fingerprint)
+        added += 1
+
+    payload = {"tool": "beacon-hunter", "suppressed": entries}
+    target.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8")
+    console.print(f"[green]Acknowledged {added} finding(s) in {output}[/green]")
+    if added == 0:
+        console.print("[dim]All selected findings were already acknowledged.[/dim]")
+    console.print(f"[dim]Use --ack-file {output} on the next run to hide them.[/dim]")
+
+
 @main.command("explain")
 @click.argument("input", type=click.Path(exists=True, dir_okay=False))
 @click.option("--id", "finding_id", default=None, help="Finding id (default: highest score)")
@@ -847,6 +929,69 @@ def explain_cmd(input, finding_id):
             f"  Counterfactual: if this destination were allowlisted, the score would be ~{finding.score * 0.3:.1f}."
         )
     console.print("[dim]Scores rank investigation candidates; they are not proof of compromise.[/dim]")
+
+
+@main.command("campaigns")
+@click.argument("inputs", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option("--min-hosts", type=int, default=2, show_default=True, help="Distinct sources required")
+@click.option("--relax", is_flag=True, help="Fold IPs into /24 or /64 and hostnames into their parent domain")
+@click.option("-f", "--output-format", type=click.Choice(["table", "json", "markdown"]), default="table")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
+def campaigns_cmd(inputs, min_hosts, relax, output_format, output):
+    """Group saved findings by destination to spot infrastructure shared across hosts."""
+    findings: List[Finding] = []
+    for path in inputs:
+        findings.extend(_read_findings_file(path))
+    results = build_campaigns(findings, min_hosts=min_hosts, relax=relax)
+
+    if output_format == "json":
+        target = output or "campaigns.json"
+        payload = {"tool": "beacon-hunter", "campaigns": [c.to_dict() for c in results]}
+        Path(target).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        console.print(f"[green]Campaigns written to {target}[/green]")
+        return
+    if output_format == "markdown":
+        target = output or "campaigns.md"
+        lines = [
+            "| Destination | Hosts | Findings | Max | Avg | Interval (s) | ATT&CK |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for campaign in results:
+            interval = campaign.interval_seconds
+            lines.append(
+                f"| {clean(campaign.key)} | {len(campaign.hosts)} | {len(campaign.findings)} | "
+                f"{campaign.max_score:.1f} | {campaign.avg_score:.1f} | "
+                f"{interval if interval is not None else '-'} | {', '.join(campaign.techniques) or '-'} |"
+            )
+        Path(target).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        console.print(f"[green]Campaigns written to {target}[/green]")
+        return
+
+    if not results:
+        console.print("[yellow]No destination is shared by enough distinct sources.[/yellow]")
+        return
+    table = Table(title="Shared-infrastructure campaigns", show_lines=True)
+    table.add_column("Destination")
+    table.add_column("Hosts", justify="right")
+    table.add_column("Max", justify="right")
+    table.add_column("Confidence")
+    table.add_column("Interval", justify="right")
+    table.add_column("ATT&CK")
+    for campaign in results:
+        confidence = ", ".join(f"{name}:{count}" for name, count in sorted(campaign.confidence.items()))
+        interval = campaign.interval_seconds
+        table.add_row(
+            escape(clean(campaign.key)),
+            str(len(campaign.hosts)),
+            f"{campaign.max_score:.1f}",
+            escape(confidence),
+            f"{interval:g}s" if interval is not None else "-",
+            escape(", ".join(campaign.techniques) or "-"),
+        )
+    console.print(table)
+    console.print(
+        "[dim]A shared destination is a campaign candidate; it is not proof of a shared actor.[/dim]"
+    )
 
 
 if __name__ == "__main__":

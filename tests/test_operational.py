@@ -343,3 +343,50 @@ def test_exclude_invalid_regex_is_clean_error(tmp_path):
     assert res.exit_code != 0
     assert "invalid --exclude regex" in res.output
     assert "Traceback" not in res.output
+
+
+# --- ack helper -------------------------------------------------------------
+
+
+def test_ack_command_writes_usable_ack_file(tmp_path):
+    findings = _analyze_json(tmp_path, name="acksrc.json")
+    ack = tmp_path / "ack.json"
+    res = CliRunner().invoke(main, ["ack", str(findings), "--reason", "known SaaS", "-o", str(ack)])
+    assert res.exit_code == 0, res.output
+    payload = json.loads(ack.read_text(encoding="utf-8"))
+    entry = payload["suppressed"][0]
+    assert entry["reason"] == "known SaaS"
+    assert entry["dst"] == "evil.example.com"
+
+    from beacon_hunter.suppress import load_suppressions
+
+    assert load_suppressions(str(ack)) == {entry["fingerprint"]}
+
+    hidden = tmp_path / "hidden.json"
+    csv = tmp_path / "acksrc.json.csv"
+    res = CliRunner().invoke(
+        main,
+        ["analyze", str(csv), "-f", "json", "-o", str(hidden), "--ack-file", str(ack), "--fail-on", "none"],
+    )
+    assert res.exit_code == 0, res.output
+    assert json.loads(hidden.read_text(encoding="utf-8"))["findings"] == []
+
+
+def test_ack_command_merges_without_duplicates(tmp_path):
+    findings = _analyze_json(tmp_path, name="merge.json")
+    ack = tmp_path / "ack.json"
+    runner = CliRunner()
+    assert runner.invoke(main, ["ack", str(findings), "-o", str(ack)]).exit_code == 0
+    second = runner.invoke(main, ["ack", str(findings), "-o", str(ack)])
+    assert second.exit_code == 0
+    assert "already acknowledged" in second.output
+    assert len(json.loads(ack.read_text(encoding="utf-8"))["suppressed"]) == 1
+
+
+def test_ack_command_rejects_unknown_id(tmp_path):
+    findings = _analyze_json(tmp_path, name="noid.json")
+    res = CliRunner().invoke(
+        main, ["ack", str(findings), "--id", "BH-9999", "-o", str(tmp_path / "empty.json")]
+    )
+    assert res.exit_code == 1
+    assert "nothing acknowledged" in res.output
