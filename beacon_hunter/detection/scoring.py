@@ -1,0 +1,139 @@
+"""Scoring and finding generation for Beacon Hunter."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Dict, List, Optional
+
+from beacon_hunter.config import Config
+from beacon_hunter.detection.periodicity import PeriodicityResult
+from beacon_hunter.detection.signals import SignalSet
+from beacon_hunter.ingest.base import Event
+
+
+@dataclass
+class Finding:
+    """A beacon detection finding."""
+
+    finding_id: str
+    src_ip: str
+    dst: str
+    dst_port: Optional[int]
+    proto: str
+    score: float  # 0-100
+    grade: str
+    confidence: str
+    sample_count: int
+    first_seen: datetime
+    last_seen: datetime
+    periodicity: PeriodicityResult
+    signals: SignalSet
+    events: List[Event] = field(default_factory=list, repr=False)
+
+    @property
+    def is_actionable(self) -> bool:
+        return self.score >= 60.0
+
+    def to_dict(self) -> Dict:
+        return {
+            "finding_id": self.finding_id,
+            "src_ip": self.src_ip,
+            "dst": self.dst,
+            "dst_port": self.dst_port,
+            "proto": self.proto,
+            "score": round(self.score, 1),
+            "grade": self.grade,
+            "confidence": self.confidence,
+            "sample_count": self.sample_count,
+            "first_seen": self.first_seen.isoformat(),
+            "last_seen": self.last_seen.isoformat(),
+            "periodicity": {
+                "cv": round(self.periodicity.cv, 4),
+                "mean_interval": round(self.periodicity.mean_interval, 2),
+                "std_interval": round(self.periodicity.std_interval, 2),
+                "dominant_period": round(self.periodicity.dominant_period, 2)
+                if self.periodicity.dominant_period
+                else None,
+                "is_periodic": self.periodicity.is_periodic,
+                "is_jittered": self.periodicity.is_jittered,
+                "jitter_ratio": round(self.periodicity.jitter_ratio, 3),
+            },
+            "signals": self.signals.to_dict(),
+        }
+
+
+def _grade(score: float) -> str:
+    if score >= 90:
+        return "A"
+    if score >= 75:
+        return "B"
+    if score >= 60:
+        return "C"
+    if score >= 40:
+        return "D"
+    return "F"
+
+
+def score_finding(
+    events: List[Event],
+    periodicity: PeriodicityResult,
+    signals: SignalSet,
+    config: Config,
+    finding_counter: int = 0,
+) -> Finding:
+    """Build a Finding from events + periodicity + signals."""
+    events_sorted = sorted(events, key=lambda e: e.ts)
+    first = events_sorted[0].ts
+    last = events_sorted[-1].ts
+
+    # Base score from signals weighted
+    base = signals.weighted_score
+
+    # Boost: if periodicity is strong, add bonus
+    if periodicity.is_periodic:
+        base = min(100.0, base + 20.0)
+    elif periodicity.is_jittered:
+        base = min(100.0, base + 12.0)
+
+    # Boost: if many samples, more confidence
+    sample_boost = min(15.0, (periodicity.sample_count - config.min_samples) * 1.5) if periodicity.sample_count > config.min_samples else 0.0
+    base = min(100.0, base + sample_boost)
+
+    # Penalty: if destination is allowlisted/known, reduce score
+    dst = events[0].dst
+    if config.is_allowlisted(dst):
+        base = base * 0.3
+
+    score = max(0.0, min(100.0, base))
+
+    # Confidence
+    has_ioc = config.is_ioc(dst)
+    has_periodic = periodicity.is_any_periodic
+    if has_ioc and has_periodic:
+        confidence = "high"
+    elif score >= 85 and has_periodic:
+        confidence = "high"
+    elif score >= 70 and (has_periodic or has_ioc):
+        confidence = "medium"
+    elif score >= 70:
+        confidence = "medium"
+    else:
+        confidence = "low"
+
+    return Finding(
+        finding_id=f"BH-{finding_counter:04d}",
+        src_ip=events[0].src_ip,
+        dst=dst,
+        dst_port=events[0].dst_port,
+        proto=events[0].proto,
+        score=score,
+        grade=_grade(score),
+        confidence=confidence,
+        sample_count=len(events),
+        first_seen=first,
+        last_seen=last,
+        periodicity=periodicity,
+        signals=signals,
+        events=events_sorted,
+    )

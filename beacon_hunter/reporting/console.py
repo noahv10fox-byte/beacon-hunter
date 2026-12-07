@@ -1,0 +1,69 @@
+"""Console reporting with rich."""
+
+from __future__ import annotations
+
+from typing import List
+
+from rich.console import Console
+from rich.table import Table
+
+from beacon_hunter.detection.scoring import Finding
+
+console = Console()
+
+
+def print_findings(findings: List[Finding], min_score: int = 0) -> None:
+    """Print findings as a rich table."""
+    filtered = [f for f in findings if f.score >= min_score]
+    if not filtered:
+        console.print("[green]No beacon findings above threshold.[/green]")
+        return
+
+    table = Table(title="Beacon Hunter Findings", show_lines=True)
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Src", style="white")
+    table.add_column("Dst", style="white")
+    table.add_column("Port", style="dim")
+    table.add_column("Score", justify="right")
+    table.add_column("Grade", justify="center")
+    table.add_column("Samples", justify="right")
+    table.add_column("Mean Interval", justify="right")
+    table.add_column("CV", justify="right")
+    table.add_column("Jitter", justify="right")
+    table.add_column("Conf", justify="center")
+    table.add_column("Top Signal", style="dim")
+
+    for f in sorted(filtered, key=lambda x: x.score, reverse=True):
+        score_color = "red" if f.score >= 80 else "yellow" if f.score >= 60 else "green"
+        top_signal = max(f.signals.signals, key=lambda s: s.score * s.weight, default=None)
+        top_name = top_signal.name if top_signal else "-"
+        table.add_row(
+            f.finding_id,
+            f.src_ip,
+            f.dst,
+            str(f.dst_port or "-"),
+            f"[{score_color}]{f.score:.1f}[/]",
+            f.grade,
+            str(f.sample_count),
+            f"{f.periodicity.mean_interval:.1f}s",
+            f"{f.periodicity.cv:.3f}",
+            f"{f.periodicity.jitter_ratio:.2f}",
+            f.confidence,
+            top_name,
+        )
+
+    console.print(table)
+    console.print(f"\n[bold]Total findings: {len(filtered)}[/bold] (threshold >= {min_score})")
+
+    # Detailed breakdown for high-scoring findings
+    for f in filtered:
+        if f.score >= 70:
+            console.print(f"\n[bold red]--- {f.finding_id}: {f.src_ip} -> {f.dst} (score {f.score:.1f}) ---[/bold red]")
+            console.print(f"  First seen: {f.first_seen.isoformat()}")
+            console.print(f"  Last seen:  {f.last_seen.isoformat()}")
+            console.print(f"  Periodicity: CV={f.periodicity.cv:.4f}, mean_interval={f.periodicity.mean_interval:.1f}s, "
+                          f"jitter_ratio={f.periodicity.jitter_ratio:.2f}, periodic={f.periodicity.is_periodic}, jittered={f.periodicity.is_jittered}")
+            console.print(f"  Confidence: {f.confidence}")
+            for s in f.signals.signals:
+                if s.score > 0:
+                    console.print(f"  [yellow]{s.name}[/yellow] ({s.score:.0f} x {s.weight}): {s.evidence}")

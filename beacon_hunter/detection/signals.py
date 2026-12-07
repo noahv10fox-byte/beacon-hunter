@@ -1,0 +1,183 @@
+"""Context signals for beacon detection."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Dict, List, Optional
+
+from beacon_hunter.baseline.baseline import Baseline
+from beacon_hunter.config import Config
+from beacon_hunter.detection.periodicity import PeriodicityResult
+from beacon_hunter.ingest.base import Event
+
+
+@dataclass
+class Signal:
+    name: str
+    score: float  # 0-100 contribution
+    weight: float  # 0-1
+    evidence: str
+
+
+@dataclass
+class SignalSet:
+    signals: List[Signal] = field(default_factory=list)
+
+    @property
+    def weighted_score(self) -> float:
+        if not self.signals:
+            return 0.0
+        total_weight = sum(s.weight for s in self.signals)
+        if total_weight == 0:
+            return 0.0
+        return sum(s.score * s.weight for s in self.signals) / total_weight
+
+    def to_dict(self) -> List[Dict]:
+        return [{"name": s.name, "score": round(s.score, 1), "weight": s.weight, "evidence": s.evidence} for s in self.signals]
+
+
+def _is_business_hours(ts: datetime, config: Config) -> bool:
+    wd = ts.weekday()
+    if wd not in (config.business_days or []):
+        return False
+    return config.business_hours_start <= ts.hour < config.business_hours_end
+
+
+def compute_signals(
+    events: List[Event],
+    periodicity: PeriodicityResult,
+    config: Config,
+    baseline: Optional[Baseline] = None,
+) -> SignalSet:
+    ss = SignalSet()
+    if not events:
+        return ss
+
+    dst = events[0].dst
+    src_ip = events[0].src_ip
+    dst_port = events[0].dst_port
+
+    # 1. Periodicity (jitter-aware via regularity_score)
+    ss.signals.append(
+        Signal(
+            name="periodicity",
+            score=periodicity.regularity_score,
+            weight=0.30,
+            evidence=f"CV={periodicity.cv:.3f}, jitter_ratio={periodicity.jitter_ratio:.2f}, "
+            f"autocorr={periodicity.autocorr_peak:.2f}, samples={periodicity.sample_count}, "
+            f"mean_interval={periodicity.mean_interval:.1f}s",
+        )
+    )
+
+    # 2. Destination novelty (allowlist + baseline)
+    allowlisted = config.is_allowlisted(dst)
+    known_global = baseline.is_known_destination(dst) if baseline else False
+    known_for_src = baseline.is_known_for_source(src_ip, dst) if baseline else False
+    if allowlisted or known_global:
+        dest_score = 0.0
+        dest_evidence = "destination is allowlisted or in baseline"
+    elif baseline and not known_for_src:
+        dest_score = 90.0
+        dest_evidence = "NEW destination for this source (not seen in baseline)"
+    else:
+        dest_score = 70.0
+        dest_evidence = "destination not in allowlist (unknown)"
+    ss.signals.append(Signal(name="destination_novelty", score=dest_score, weight=0.20, evidence=dest_evidence))
+
+    # 3. IOC reputation
+    if config.is_ioc(dst):
+        ss.signals.append(Signal(name="ioc_match", score=100.0, weight=0.10, evidence=f"{dst} matches internal IOC list"))
+    else:
+        ss.signals.append(Signal(name="ioc_match", score=0.0, weight=0.10, evidence="no IOC match"))
+
+    # 4. User-Agent novelty
+    uas = {e.user_agent for e in events if e.user_agent}
+    ua_novel = False
+    ua_evidence = "no user-agent data"
+    if uas:
+        if baseline:
+            novel_uas = [ua for ua in uas if not baseline.is_known_ua(ua)]
+            if novel_uas:
+                ua_novel = True
+                ua_evidence = f"novel user-agent(s): {novel_uas}"
+        else:
+            common_kw = ["mozilla", "chrome", "safari", "firefox", "edge", "curl", "python", "go-http", "wget"]
+            novel_uas = [ua for ua in uas if not any(kw in ua.lower() for kw in common_kw)]
+            if novel_uas:
+                ua_novel = True
+                ua_evidence = f"uncommon user-agent(s): {novel_uas}"
+            else:
+                ua_evidence = "user-agent(s) look common"
+    ss.signals.append(Signal(name="user_agent_novelty", score=70.0 if ua_novel else 0.0, weight=0.08, evidence=ua_evidence))
+
+    # 5. Unusual port
+    port_unusual = False
+    port_evidence = "port not evaluated"
+    if dst_port is not None:
+        if dst_port in config.unusual_ports:
+            port_unusual = True
+            port_evidence = f"port {dst_port} is in unusual-ports list"
+        elif dst_port not in config.common_ports and dst_port > 1024:
+            port_unusual = True
+            port_evidence = f"port {dst_port} is non-standard (>1024, not common)"
+        else:
+            port_evidence = f"port {dst_port} is common/standard"
+    ss.signals.append(Signal(name="unusual_port", score=60.0 if port_unusual else 0.0, weight=0.08, evidence=port_evidence))
+
+    # 6. Volume anomaly
+    total_bytes = sum(e.bytes_sent + e.bytes_received for e in events)
+    avg_bytes = total_bytes / len(events) if events else 0
+    vol_anomaly = False
+    vol_evidence = f"avg {avg_bytes:.0f} bytes/event"
+    if baseline:
+        typical = baseline.typical_volume_for(dst)
+        if typical is not None and typical > 0:
+            ratio = avg_bytes / typical
+            if ratio > config.volume_anomaly_ratio or ratio < (1.0 / config.volume_anomaly_ratio):
+                vol_anomaly = True
+                vol_evidence = f"volume ratio {ratio:.2f}x vs baseline (typical {typical:.0f})"
+            else:
+                vol_evidence = f"volume ratio {ratio:.2f}x vs baseline (normal)"
+    ss.signals.append(Signal(name="volume_anomaly", score=50.0 if vol_anomaly else 0.0, weight=0.07, evidence=vol_evidence))
+
+    # 7. Interval deviation from baseline
+    interval_deviation = False
+    interval_evidence = "no baseline interval"
+    if baseline:
+        typical_interval = baseline.typical_interval_for(dst)
+        if typical_interval is not None and typical_interval > 0:
+            ratio = periodicity.mean_interval / typical_interval
+            if ratio > 2.0 or ratio < 0.5:
+                interval_deviation = True
+                interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (ratio {ratio:.2f})"
+            else:
+                interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (normal)"
+    ss.signals.append(Signal(name="interval_deviation", score=40.0 if interval_deviation else 0.0, weight=0.07, evidence=interval_evidence))
+
+    # 8. Burst-then-silence
+    burst = False
+    burst_evidence = "no burst pattern"
+    if len(events) >= 6:
+        intervals = periodicity.intervals
+        if intervals:
+            short = [iv for iv in intervals if iv < periodicity.mean_interval * 0.5]
+            long_ones = [iv for iv in intervals if iv > periodicity.mean_interval * 2.0]
+            if len(short) >= 3 and len(long_ones) >= 1:
+                burst = True
+                burst_evidence = f"burst pattern: {len(short)} short + {len(long_ones)} long intervals"
+    ss.signals.append(Signal(name="burst_pattern", score=50.0 if burst else 0.0, weight=0.05, evidence=burst_evidence))
+
+    # 9. Small payload
+    small_beacon = avg_bytes > 0 and avg_bytes < 500
+    small_evidence = f"small payload avg {avg_bytes:.0f} bytes/event (beacon-like)" if small_beacon else f"avg {avg_bytes:.0f} bytes/event"
+    ss.signals.append(Signal(name="small_payload", score=30.0 if small_beacon else 0.0, weight=0.05, evidence=small_evidence))
+
+    # 10. Time-window signal: beacons operating only during business hours are stealthier
+    bh_count = sum(1 for e in events if _is_business_hours(e.ts, config))
+    bh_ratio = bh_count / len(events) if events else 0.0
+    stealthy = 0.3 < bh_ratio < 0.85  # not all, not none -> suspiciously scoped
+    tw_evidence = f"{bh_count}/{len(events)} events in business hours ({bh_ratio:.0%})"
+    ss.signals.append(Signal(name="time_window", score=40.0 if stealthy else 0.0, weight=0.05, evidence=tw_evidence))
+
+    return ss

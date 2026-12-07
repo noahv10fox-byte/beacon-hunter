@@ -1,0 +1,70 @@
+# Beacon Hunter configuration (example)
+# Copy to beacon-hunter.yaml in your working directory and adjust.
+
+# Minimum score to report/exit non-zero
+min_score: 70
+
+# Destinations to suppress (known-good). Supports *.suffix wildcards.
+allowlist:
+  - "*.microsoft.com"
+  - "*.windowsupdate.com"
+  - "*.google.com"
+  - "*.googleapis.com"
+  - "*.cloudflare.com"
+  - "*.apple.com"
+  - "*.github.com"
+
+# Internal IOC reputation lists (raise score/confidence when matched)
+ioc_domains:
+  - "*.known-bad.example"
+ioc_ips: []
+
+# Minimum number of events in a group before analysis
+min_samples: 5
+
+# CV threshold (std/mean) below which intervals are considered periodic
+periodicity_cv_threshold: 0.20
+
+# Jitter-tolerant detection: +/-20% interval jitter still counts as periodic
+jitter_tolerance: 0.20
+jitter_min_ratio: 0.70
+
+# Volume anomaly ratio vs baseline
+volume_anomaly_ratio: 3.0
+
+# Business-hours window (local hour) for the stealth time-window signal
+business_hours_start: 8
+business_hours_end: 18
+business_days: [0, 1, 2, 3, 4]  # Mon-Fri
+
+# DNS beaconing heuristics
+dns_long_subdomain_len: 30
+dns_entropy_threshold: 3.5
+dns_min_unique_subdomains: 10
+
+# Streaming
+stream_poll_seconds: 2.0
+stream_window_seconds: 3600
+
+# Ports considered unusual (context signal)
+unusual_ports:
+  - 4444
+  - 1337
+  - 8080
+  - 8443
+  - 9001
+  - 9090
+
+# Common ports (not flagged as unusual)
+common_ports:
+  - 80
+  - 443
+  - 53
+  - 22
+  - 25
+  - 587
+  - 993
+  - 995
+  - 123
+  - 389
+  - 636

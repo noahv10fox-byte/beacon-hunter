@@ -1,0 +1,102 @@
+"""CSV telemetry ingest."""
+
+from __future__ import annotations
+
+import csv
+from typing import Any, Dict, List, Optional
+
+from .base import Event, parse_ts
+
+# Mapping of common CSV column names to normalized fields
+COLUMN_ALIASES = {
+    "ts": ["timestamp", "time", "datetime", "ts", "date", "event_time", "log_time"],
+    "src_ip": ["src_ip", "source_ip", "src", "source", "client_ip", "client", "origin"],
+    "dst": ["dst", "destination", "dest", "host", "domain", "url_host", "target", "remote", "query"],
+    "dst_port": ["dst_port", "port", "dest_port", "destination_port", "remote_port"],
+    "proto": ["proto", "protocol"],
+    "bytes_sent": ["bytes_sent", "sent", "tx_bytes", "upload", "request_size"],
+    "bytes_received": ["bytes_received", "received", "rx_bytes", "download", "response_size", "size"],
+    "user_agent": ["user_agent", "ua", "agent"],
+    "method": ["method", "http_method", "request_method"],
+    "status_code": ["status", "status_code", "response_code", "http_status"],
+}
+
+
+def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
+    """Coerce a CSV cell to int, tolerating blanks, '-', and floats like '12.0'."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (int,)):
+        return value
+    s = str(value).strip()
+    if s in ("", "-", "null", "None", "none"):
+        return default
+    try:
+        return int(s)
+    except ValueError:
+        try:
+            return int(float(s))
+        except (ValueError, TypeError):
+            return default
+
+
+def _find_col(headers: List[str], field: str) -> Optional[str]:
+    headers_l = [h.strip().lower() for h in headers]
+    for alias in COLUMN_ALIASES.get(field, []):
+        alias_l = alias.lower()
+        if alias_l in headers_l:
+            return headers[headers_l.index(alias_l)]
+    return None
+
+
+def _clean(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    s = str(value).strip()
+    return None if s in ("", "-", "null", "None") else s
+
+
+def event_from_row(row: Dict[str, Any], mapping: Dict[str, Optional[str]], source: str = "csv") -> Event:
+    """Build an Event from a CSV/row dict using a resolved column mapping."""
+    ts = parse_ts(row.get(mapping["ts"]) if mapping["ts"] else None)
+    src_ip = (_clean(row.get(mapping["src_ip"])) or "") if mapping["src_ip"] else ""
+    dst = (_clean(row.get(mapping["dst"])) or "").lower() if mapping["dst"] else ""
+    dst_port = to_int(row.get(mapping["dst_port"]) if mapping["dst_port"] else None)
+    proto = (_clean(row.get(mapping["proto"])) or "tcp").lower() if mapping["proto"] else "tcp"
+    bytes_sent = to_int(row.get(mapping["bytes_sent"]) if mapping["bytes_sent"] else None, 0) or 0
+    bytes_received = to_int(row.get(mapping["bytes_received"]) if mapping["bytes_received"] else None, 0) or 0
+    user_agent = _clean(row.get(mapping["user_agent"])) if mapping["user_agent"] else None
+    method = _clean(row.get(mapping["method"])) if mapping["method"] else None
+    status_code = to_int(row.get(mapping["status_code"]) if mapping["status_code"] else None)
+    return Event(
+        ts=ts,
+        src_ip=src_ip,
+        dst=dst,
+        dst_port=dst_port,
+        proto=proto,
+        bytes_sent=bytes_sent,
+        bytes_received=bytes_received,
+        user_agent=user_agent,
+        method=method,
+        status_code=status_code,
+        source=source,
+        raw=dict(row),
+    )
+
+
+def parse_csv(path: str, delimiter: str = ",") -> List[Event]:
+    """Parse a CSV file into normalized events."""
+    events: List[Event] = []
+    with open(path, "r", encoding="utf-8", errors="replace", newline="") as f:
+        reader = csv.DictReader(f, delimiter=delimiter)
+        if not reader.fieldnames:
+            return events
+        mapping = {field: _find_col(reader.fieldnames, field) for field in COLUMN_ALIASES}
+        for row in reader:
+            try:
+                events.append(event_from_row(row, mapping, source="csv"))
+            except (ValueError, TypeError):
+                continue
+    return events

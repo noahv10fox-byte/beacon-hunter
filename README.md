@@ -1,0 +1,147 @@
+# Beacon Hunter
+
+**Detect periodic C2-like beaconing and synthetic communications in authorized network telemetry.**
+
+Blue-team detection tool: ingests authorized proxy/DNS/firewall/Zeek logs, learns a baseline of normal traffic, and flags destinations that communicate with suspicious regularity (including jittered beacons), unusual volume, or anomalous context.
+
+## ⚠️ Scope and authorization
+
+Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you are authorized to access. It does **not** capture, intercept, or exfiltrate traffic. It does not execute code on remote hosts. It does not attempt to access accounts or systems without permission.
+
+- Only run against telemetry you own or are explicitly authorized to analyze.
+- Do not use it to monitor individuals without proper authorization and legal basis.
+- Treat all findings as hypotheses requiring investigation, not as proof.
+
+## Features (v0.2)
+
+- **Multi-source ingest**: CSV, JSON (array or JSONL), Zeek conn.log.
+- **Periodicity detection**: interval analysis (mean, std, CV, dominant period) per (src, dst, port/proto).
+- **Jitter-tolerant detection**: flags beacons with variable intervals using a configurable jitter tolerance (`jitter_tolerance`, `jitter_min_ratio`) and autocorrelation.
+- **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
+- **Context signals**: destination novelty (global + "new destination from this host"), internal IOC reputation lists, rare/uncommon user-agent, unusual port, volume anomaly, interval deviation, burst-then-silence, small payload, and business-hours time-window signal.
+- **Confidence classification**: each finding carries a `confidence` (high/medium/low) combining score, periodicity, and IOC reputation.
+- **DNS beaconing module**: detects periodic DNS queries plus DGA-like indicators (long/high-entropy subdomains, many unique subdomains under a base domain).
+- **Output**: rich table, JSON, SARIF 2.1.0, a self-contained HTML dashboard (timeline, top destinations, drill-down per finding), and Markdown for PR comments/tickets.
+- **Streaming / incremental mode**: follow a growing log file (`analyze-stream`) with a rolling window and real-time alerts.
+- **CI-friendly**: `--min-score` exits non-zero for automated gating.
+
+## Install
+
+```shell
+pip install -e .
+```
+
+## Usage
+
+```shell
+# Analyze a CSV of proxy logs
+beacon-hunter analyze ./logs/proxy.csv --format csv
+
+# Analyze Zeek conn.log
+beacon-hunter analyze ./logs/conn.log --format zeek
+
+# With a baseline and a config
+beacon-hunter analyze ./logs/proxy.csv --baseline ./baseline.json --config ./beacon-hunter.yaml
+
+# JSON / SARIF / HTML output
+beacon-hunter analyze ./logs/proxy.csv -f json -o findings.json
+beacon-hunter analyze ./logs/proxy.csv -f sarif -o findings.sarif
+beacon-hunter analyze ./logs/proxy.csv -f html -o report.html
+beacon-hunter analyze ./logs/proxy.csv -f markdown -o report.md
+
+# Gate: fail if any finding scores above 70
+beacon-hunter analyze ./logs/proxy.csv --min-score 70
+
+# Jitter tolerance and IOC flagging
+beacon-hunter analyze ./logs/proxy.csv --jitter-tolerance 0.25 --ioc evil.example.com --ioc "*.bad-domain.com"
+
+# Build a baseline from historical telemetry
+beacon-hunter baseline ./logs/clean.csv --format csv -o baseline.json
+
+# DNS beaconing analysis
+beacon-hunter analyze-dns ./logs/dns.csv --format csv --min-score 60 -o dns_findings.json
+
+# Streaming / incremental (tail -f style) with rolling window
+beacon-hunter analyze-stream ./logs/proxy.csv --format csv --min-score 70 --poll 2 --window-seconds 3600
+```
+
+## Configuration
+
+Create `beacon-hunter.yaml`:
+
+```yaml
+min_score: 70
+
+# Known-good destinations (exact or *.suffix)
+allowlist:
+  - "*.microsoft.com"
+  - "*.google.com"
+  - "*.cloudflare.com"
+
+# Internal IOC reputation (raises confidence/score when matched)
+ioc_domains:
+  - "*.known-bad.example"
+ioc_ips: []
+
+# Baseline / detection tuning
+baseline_window_days: 7
+min_samples: 5
+periodicity_cv_threshold: 0.20
+jitter_tolerance: 0.20        # +/-20% interval jitter still counts as periodic
+jitter_min_ratio: 0.70        # at least 70% of intervals within tolerance
+volume_anomaly_ratio: 3.0
+
+# Business-hours window for the time-window signal (local hour)
+business_hours_start: 8
+business_hours_end: 18
+business_days: [0, 1, 2, 3, 4]  # Mon-Fri
+
+# DNS beaconing heuristics
+dns_long_subdomain_len: 30
+dns_entropy_threshold: 3.5
+dns_min_unique_subdomains: 10
+
+# Streaming
+stream_poll_seconds: 2.0
+stream_window_seconds: 3600
+```
+
+## How detection works
+
+1. **Ingest**: parse telemetry into normalized events (timestamp, src, dst, port, proto, bytes, user-agent, ...).
+2. **Group**: aggregate events by (src_ip, dst, dst_port, proto).
+3. **Periodicity**: compute intervals between consecutive events; calculate mean, std, coefficient of variation (CV). Low CV = strict periodic. A configurable jitter tolerance and autocorrelation catch jittered beacons.
+4. **Context signals**: allowlist/baseline novelty (including "new destination from this host"), IOC reputation, user-agent novelty, unusual port, volume anomaly, interval deviation vs baseline, burst-then-silence, small payload, and business-hours window.
+5. **Score & confidence**: weighted combination of signals into a 0-100 score plus a confidence label (high/medium/low) that combines periodicity, score, and IOC reputation.
+6. **DNS module**: groups DNS queries by (src, base domain) and flags periodic + DGA-like patterns (long/high-entropy subdomains, many unique subdomains).
+7. **Report**: findings with evidence (timestamps, intervals, score breakdown) as table/JSON/SARIF/HTML.
+
+## Project layout
+
+```text
+beacon-hunter/
+  beacon_hunter/
+    cli.py                 # analyze / analyze-dns / analyze-stream / baseline
+    config.py
+    ingest/                # csv, json/jsonl, zeek
+    baseline/              # baseline learning (per-source known dsts)
+    detection/             # periodicity (jitter+autocorr), signals, scoring, dns_beacon
+    reporting/             # console, json, sarif, html dashboard, markdown
+  tests/
+  examples/
+  .github/workflows/ci.yml
+  SECURITY.md / CONTRIBUTING.md / CHANGELOG.md / LICENSE
+```
+
+## Contributing
+
+PRs welcome. Run tests:
+
+```shell
+pip install -e ".[dev]"
+pytest
+```
+
+## License
+
+MIT

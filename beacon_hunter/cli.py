@@ -1,0 +1,383 @@
+"""CLI for Beacon Hunter."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import click
+from rich.console import Console
+from rich.table import Table
+
+from beacon_hunter import __version__
+from beacon_hunter.baseline.baseline import Baseline, build_baseline
+from beacon_hunter.config import Config
+from beacon_hunter.detection.dns_beacon import analyze_dns_events
+from beacon_hunter.detection.periodicity import analyze_periodicity
+from beacon_hunter.detection.scoring import Finding, score_finding
+from beacon_hunter.detection.signals import compute_signals
+from beacon_hunter.ingest.base import Event, normalize_events
+from beacon_hunter.ingest.csv_ingest import COLUMN_ALIASES, _find_col, event_from_row, parse_csv
+from beacon_hunter.ingest.json_ingest import parse_json
+from beacon_hunter.ingest.zeek_ingest import parse_zeek, parse_zeek_dns
+from beacon_hunter.reporting.console import print_findings
+from beacon_hunter.reporting.html_report import write_html
+from beacon_hunter.reporting.json_report import write_json
+from beacon_hunter.reporting.markdown_report import write_markdown
+from beacon_hunter.reporting.sarif import write_sarif
+
+console = Console()
+
+
+def _load_events(path: str, fmt: str, dns: bool = False) -> List[Event]:
+    if fmt == "csv":
+        return parse_csv(path)
+    if fmt == "json":
+        return parse_json(path)
+    if fmt == "zeek":
+        return parse_zeek_dns(path) if dns else parse_zeek(path)
+    raise click.BadParameter(f"Unknown format: {fmt}")
+
+
+def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
+    """Parse a chunk of lines for streaming mode (CSV with header, JSONL, or Zeek)."""
+    if not lines:
+        return []
+    if fmt == "json":
+        events: List[Event] = []
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+                if isinstance(obj, dict):
+                    from beacon_hunter.ingest.json_ingest import _event_from_obj
+
+                    events.append(_event_from_obj(obj))
+            except Exception:
+                continue
+        return events
+    if fmt == "csv":
+        reader = csv.DictReader(io.StringIO("\n".join(lines)))
+        if not reader.fieldnames:
+            return []
+        mapping = {field: _find_col(reader.fieldnames, field) for field in COLUMN_ALIASES}
+        return [event_from_row(row, mapping, source="csv-stream") for row in reader]
+    if fmt == "zeek":
+        from beacon_hunter.ingest.base import parse_ts
+
+        events = []
+        fields: List[str] = []
+        for line in lines:
+            line = line.rstrip("\n")
+            if line.startswith("#fields"):
+                fields = line.split("\t")[1:]
+                continue
+            if line.startswith("#") or not line.strip() or not fields:
+                continue
+            cols = line.split("\t")
+            if len(cols) < len(fields):
+                continue
+            row = dict(zip(fields, cols))
+            from beacon_hunter.ingest.csv_ingest import to_int
+
+            events.append(
+                Event(
+                    ts=parse_ts(row.get("ts")),
+                    src_ip=(row.get("id.orig_h") or "").strip(),
+                    dst=(row.get("id.resp_h") or "").strip().lower(),
+                    dst_port=to_int(row.get("id.resp_p")),
+                    proto=(row.get("proto") or "tcp").strip().lower(),
+                    bytes_sent=to_int(row.get("orig_bytes"), 0) or 0,
+                    bytes_received=to_int(row.get("resp_bytes"), 0) or 0,
+                    source="zeek-stream",
+                )
+            )
+        return events
+    return []
+
+
+def _analyze_groups(events: List[Event], config: Config, baseline: Optional[Baseline]) -> List[Finding]:
+    groups: Dict[str, List[Event]] = {}
+    for e in events:
+        groups.setdefault(e.group_key, []).append(e)
+
+    findings: List[Finding] = []
+    counter = 0
+    for group_events in groups.values():
+        if len(group_events) < config.min_samples:
+            continue
+        periodicity = analyze_periodicity(
+            group_events,
+            min_samples=config.min_samples,
+            cv_threshold=config.periodicity_cv_threshold,
+            jitter_tolerance=config.jitter_tolerance,
+            jitter_min_ratio=config.jitter_min_ratio,
+        )
+        signals = compute_signals(group_events, periodicity, config, baseline)
+        finding = score_finding(group_events, periodicity, signals, config, finding_counter=counter)
+        counter += 1
+        findings.append(finding)
+    return findings
+
+
+def _write_report(findings: List[Finding], fmt: str, output: Optional[str], min_score: int) -> None:
+    if fmt == "json":
+        out_path = output or "findings.json"
+        write_json(findings, out_path, min_score=min_score)
+        console.print(f"[green]JSON report written to {out_path}[/green]")
+    elif fmt == "sarif":
+        out_path = output or "findings.sarif"
+        write_sarif(findings, out_path, min_score=min_score)
+        console.print(f"[green]SARIF report written to {out_path}[/green]")
+    elif fmt == "html":
+        out_path = output or "findings.html"
+        write_html(findings, out_path, min_score=min_score)
+        console.print(f"[green]HTML report written to {out_path}[/green]")
+    elif fmt == "markdown":
+        out_path = output or "findings.md"
+        write_markdown(findings, out_path, min_score=min_score)
+        console.print(f"[green]Markdown report written to {out_path}[/green]")
+    else:
+        print_findings(findings, min_score=min_score)
+
+
+@click.group()
+@click.version_option(version=__version__)
+def main():
+    """Beacon Hunter — detect periodic beaconing in authorized telemetry."""
+    pass
+
+
+@main.command()
+@click.argument("path", type=click.Path(exists=True))
+@click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv", help="Input format")
+@click.option("--baseline", "baseline_path", type=click.Path(exists=True), default=None, help="Baseline JSON file")
+@click.option("--config", "config_path", type=click.Path(exists=True), default=None, help="Config file")
+@click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
+@click.option("--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)")
+@click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
+@click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown"]), default="table")
+@click.option("-o", "--output", type=click.Path(), default=None, help="Output file path")
+def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, ioc_list, output_format, output):
+    """Analyze telemetry for beaconing patterns (batch)."""
+    config = Config.load(config_path)
+    if min_score is not None:
+        config.min_score = min_score
+    if jitter_tolerance is not None:
+        config.jitter_tolerance = jitter_tolerance
+    if ioc_list:
+        config.ioc_domains.extend(list(ioc_list))
+
+    events = normalize_events(_load_events(path, fmt))
+    if not events:
+        console.print("[yellow]No valid events parsed.[/yellow]")
+        sys.exit(0)
+
+    baseline = Baseline.load(baseline_path) if baseline_path else None
+    findings = _analyze_groups(events, config, baseline)
+    actionable = [f for f in findings if f.score >= config.min_score]
+
+    _write_report(findings, output_format, output, config.min_score)
+
+    if actionable:
+        console.print(f"\n[red][!] {len(actionable)} finding(s) at or above threshold {config.min_score}[/red]")
+        sys.exit(1)
+    sys.exit(0)
+
+
+@main.command("analyze-dns")
+@click.argument("path", type=click.Path(exists=True))
+@click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
+@click.option("--config", "config_path", type=click.Path(exists=True), default=None)
+@click.option("--min-score", type=int, default=60)
+@click.option("-o", "--output", type=click.Path(), default=None)
+def analyze_dns(path, fmt, config_path, min_score, output):
+    """Analyze DNS telemetry for beaconing/DGA-like patterns."""
+    config = Config.load(config_path)
+    events = normalize_events(_load_events(path, fmt, dns=True))
+    if not events:
+        console.print("[yellow]No valid events parsed.[/yellow]")
+        sys.exit(0)
+
+    findings = analyze_dns_events(events, config)
+    filtered = [f for f in findings if f.score >= min_score]
+
+    if output:
+        out = []
+        for f in filtered:
+            out.append(
+                {
+                    "src_ip": f.src_ip,
+                    "base_domain": f.base_domain,
+                    "query_count": f.query_count,
+                    "unique_subdomains": f.unique_subdomains,
+                    "avg_subdomain_len": f.avg_subdomain_len,
+                    "max_entropy": f.max_entropy,
+                    "score": f.score,
+                    "grade": f.grade,
+                    "confidence": f.confidence,
+                    "signals": f.signals,
+                    "periodicity": {
+                        "cv": round(f.periodicity.cv, 4),
+                        "mean_interval": round(f.periodicity.mean_interval, 2),
+                        "jitter_ratio": round(f.periodicity.jitter_ratio, 3),
+                        "is_periodic": f.periodicity.is_periodic,
+                        "is_jittered": f.periodicity.is_jittered,
+                    },
+                }
+            )
+        Path(output).write_text(
+            json.dumps({"tool": "beacon-hunter", "version": __version__, "mode": "dns", "findings": out}, indent=2),
+            encoding="utf-8",
+        )
+        console.print(f"[green]DNS findings written to {output}[/green]")
+
+    if not filtered:
+        console.print("[green]No DNS beaconing findings above threshold.[/green]")
+        sys.exit(0)
+
+    table = Table(title="DNS Beaconing Findings", show_lines=True)
+    table.add_column("Src")
+    table.add_column("Base Domain")
+    table.add_column("Score", justify="right")
+    table.add_column("Grade", justify="center")
+    table.add_column("Conf", justify="center")
+    table.add_column("Queries", justify="right")
+    table.add_column("Unique Subs", justify="right")
+    table.add_column("Max Entropy", justify="right")
+    table.add_column("CV", justify="right")
+    table.add_column("Signals")
+    for f in filtered:
+        sigs = ", ".join(s["name"] for s in f.signals)
+        table.add_row(
+            f.src_ip,
+            f.base_domain,
+            f"{f.score:.1f}",
+            f.grade,
+            f.confidence,
+            str(f.query_count),
+            str(f.unique_subdomains),
+            f"{f.max_entropy:.2f}",
+            f"{f.periodicity.cv:.3f}",
+            sigs,
+        )
+    console.print(table)
+    sys.exit(1 if filtered else 0)
+
+
+@main.command("analyze-stream")
+@click.argument("path", type=click.Path(exists=True))
+@click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="json")
+@click.option("--config", "config_path", type=click.Path(exists=True), default=None)
+@click.option("--baseline", "baseline_path", type=click.Path(exists=True), default=None)
+@click.option("--min-score", type=int, default=None)
+@click.option("--poll", type=float, default=None, help="Poll interval seconds")
+@click.option("--window-seconds", type=int, default=None, help="Rolling window size in seconds")
+def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, window_seconds):
+    """Follow a growing log file and alert on beaconing (streaming/incremental)."""
+    config = Config.load(config_path)
+    if min_score is not None:
+        config.min_score = min_score
+    if poll is not None:
+        config.stream_poll_seconds = poll
+    if window_seconds is not None:
+        config.stream_window_seconds = window_seconds
+    baseline = Baseline.load(baseline_path) if baseline_path else None
+
+    console.print(
+        f"[cyan]Streaming {path} (format={fmt}, window={config.stream_window_seconds}s, "
+        f"poll={config.stream_poll_seconds}s). Ctrl+C to stop.[/cyan]"
+    )
+    seen_offsets = 0
+    buffer: List[Event] = []
+    header_line: Optional[str] = None
+    alerted: set = set()
+
+    try:
+        while True:
+            p = Path(path)
+            size = p.stat().st_size
+            if size < seen_offsets:
+                # file rotated/truncated
+                seen_offsets = 0
+                buffer = []
+                header_line = None
+            if size > seen_offsets:
+                with p.open("r", encoding="utf-8", errors="replace") as fh:
+                    fh.seek(seen_offsets)
+                    chunk = fh.read()
+                    seen_offsets = fh.tell()
+                new_lines = chunk.splitlines()
+                if fmt == "csv":
+                    if header_line is None:
+                        for i, line in enumerate(new_lines):
+                            if line.strip():
+                                header_line = line
+                                data_lines = new_lines[i + 1:]
+                                break
+                        else:
+                            data_lines = []
+                    else:
+                        data_lines = [ln for ln in new_lines if ln.strip() and ln.strip() != header_line.strip()]
+                    if header_line and data_lines:
+                        buffer.extend(normalize_events(_parse_events_from_lines([header_line] + data_lines, "csv")))
+                elif fmt == "json":
+                    buffer.extend(normalize_events(_parse_events_from_lines(new_lines, "json")))
+                elif fmt == "zeek":
+                    for line in new_lines:
+                        if line.startswith("#fields"):
+                            header_line = line
+                    if header_line:
+                        data = [header_line] + [ln for ln in new_lines if not ln.startswith("#") and ln.strip()]
+                        buffer.extend(normalize_events(_parse_events_from_lines(data, "zeek")))
+
+            if buffer:
+                latest = max(e.ts_epoch for e in buffer)
+                cutoff = latest - config.stream_window_seconds
+                buffer = [e for e in buffer if e.ts_epoch >= cutoff]
+
+            if buffer:
+                for f in _analyze_groups(buffer, config, baseline):
+                    if f.score < config.min_score:
+                        continue
+                    key = f"{f.src_ip}|{f.dst}|{f.dst_port}"
+                    if key in alerted:
+                        continue
+                    alerted.add(key)
+                    console.print(
+                        f"[red][ALERT][/red] {f.src_ip} -> {f.dst}:{f.dst_port or '*'} "
+                        f"score={f.score:.1f} grade={f.grade} conf={f.confidence} "
+                        f"cv={f.periodicity.cv:.3f} interval={f.periodicity.mean_interval:.1f}s "
+                        f"samples={f.sample_count}"
+                    )
+
+            time.sleep(config.stream_poll_seconds)
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Stream stopped.[/yellow]")
+
+
+@main.command()
+@click.argument("path", type=click.Path(exists=True))
+@click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
+@click.option("--output", "-o", type=click.Path(), default="baseline.json")
+@click.option("--window-days", type=int, default=7)
+def baseline(path, fmt, output, window_days):
+    """Build a baseline from historical telemetry."""
+    events = normalize_events(_load_events(path, fmt))
+    if not events:
+        console.print("[yellow]No valid events parsed.[/yellow]")
+        sys.exit(0)
+    b = build_baseline(events, window_days=window_days)
+    b.save(output)
+    console.print(f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]")
+
+
+if __name__ == "__main__":
+    main()
