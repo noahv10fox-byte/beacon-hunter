@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Dict, List, Optional
 
 from .base import Event, parse_ts
 from .csv_ingest import COLUMN_ALIASES, to_int
+
+# Refuse to load a whole-file JSON document larger than this into memory.
+MAX_JSON_BYTES = 256 * 1024 * 1024  # 256 MiB
+# Skip individual JSONL lines larger than this (defends against a single huge line).
+MAX_LINE_BYTES = 8 * 1024 * 1024  # 8 MiB
 
 
 def _get_field(obj: Dict[str, Any], field: str) -> Any:
@@ -54,28 +60,56 @@ def _event_from_obj(obj: Dict[str, Any]) -> Event:
         method=method,
         status_code=status_code,
         source="json",
-        raw=dict(obj),
+        raw=obj if len(obj) <= 64 else {},
     )
 
 
-def parse_json(path: str) -> List[Event]:
-    """Parse a JSON file (array or JSONL) into normalized events."""
+def parse_jsonl(path: str) -> List[Event]:
+    """Stream a JSONL file (one JSON object per line) into events.
+
+    Lines that are blank, too large, invalid JSON, or not objects are skipped.
+    """
     events: List[Event] = []
     with open(path, "r", encoding="utf-8", errors="replace") as f:
-        content = f.read().strip()
-    if not content:
+        for line in f:
+            if len(line) > MAX_LINE_BYTES:
+                continue
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict):
+                events.append(_event_from_obj(obj))
+    return events
+
+
+def parse_json(path: str) -> List[Event]:
+    """Parse a JSON file (array, wrapper object, single event, or JSONL)."""
+    events: List[Event] = []
+    try:
+        size = os.path.getsize(path)
+    except OSError:
         return events
 
-    # Try JSON array first
-    try:
-        data = json.loads(content)
+    # For files small enough, try whole-document JSON (array / object / wrapper).
+    if size <= MAX_JSON_BYTES:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            content = f.read().strip()
+        if not content:
+            return events
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError:
+            data = None
         if isinstance(data, list):
             for obj in data:
                 if isinstance(obj, dict):
                     events.append(_event_from_obj(obj))
             return events
         if isinstance(data, dict):
-            # Could be {"events": [...]} or single event
             if "events" in data and isinstance(data["events"], list):
                 for obj in data["events"]:
                     if isinstance(obj, dict):
@@ -83,18 +117,8 @@ def parse_json(path: str) -> List[Event]:
                 return events
             events.append(_event_from_obj(data))
             return events
-    except json.JSONDecodeError:
-        pass
 
-    # JSONL fallback
-    for line in content.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            obj = json.loads(line)
-            if isinstance(obj, dict):
-                events.append(_event_from_obj(obj))
-        except json.JSONDecodeError:
-            continue
-    return events
+    # Large file or JSONL: stream it. (A multi-GB JSON array cannot be streamed
+    # with the stdlib parser, so it is reported as unparseable rather than
+    # exhausting memory.)
+    return parse_jsonl(path)

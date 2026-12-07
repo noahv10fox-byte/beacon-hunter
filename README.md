@@ -14,16 +14,16 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 
 ## Features (v0.2)
 
-- **Multi-source ingest**: CSV, JSON (array or JSONL), Zeek conn.log.
+- **Multi-source ingest**: CSV, JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log.
 - **Periodicity detection**: interval analysis (mean, std, CV, dominant period) per (src, dst, port/proto).
 - **Jitter-tolerant detection**: flags beacons with variable intervals using a configurable jitter tolerance (`jitter_tolerance`, `jitter_min_ratio`) and autocorrelation.
 - **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
 - **Context signals**: destination novelty (global + "new destination from this host"), internal IOC reputation lists, rare/uncommon user-agent, unusual port, volume anomaly, interval deviation, burst-then-silence, small payload, and business-hours time-window signal.
 - **Confidence classification**: each finding carries a `confidence` (high/medium/low) combining score, periodicity, and IOC reputation.
 - **DNS beaconing module**: detects periodic DNS queries plus DGA-like indicators (long/high-entropy subdomains, many unique subdomains under a base domain).
-- **Output**: rich table, JSON, SARIF 2.1.0, a self-contained HTML dashboard (timeline, top destinations, drill-down per finding), and Markdown for PR comments/tickets.
+- **Output**: rich table, JSON, SARIF 2.1.0, CSV (formula-injection safe for spreadsheets/SOC), a self-contained HTML dashboard (timeline, top destinations, drill-down per finding), and Markdown for PR comments/tickets.
 - **Streaming / incremental mode**: follow a growing log file (`analyze-stream`) with a rolling window and real-time alerts.
-- **CI-friendly**: `--min-score` exits non-zero for automated gating.
+- **CI-friendly**: `--min-score` and `--fail-on {none,low,medium,high}` exit non-zero for automated gating by score and confidence.
 
 ## Install
 
@@ -48,9 +48,13 @@ beacon-hunter analyze ./logs/proxy.csv -f json -o findings.json
 beacon-hunter analyze ./logs/proxy.csv -f sarif -o findings.sarif
 beacon-hunter analyze ./logs/proxy.csv -f html -o report.html
 beacon-hunter analyze ./logs/proxy.csv -f markdown -o report.md
+beacon-hunter analyze ./logs/proxy.csv -f csv -o findings.csv
 
 # Gate: fail if any finding scores above 70
 beacon-hunter analyze ./logs/proxy.csv --min-score 70
+
+# Gate by confidence: only fail on high-confidence findings
+beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
 
 # Jitter tolerance and IOC flagging
 beacon-hunter analyze ./logs/proxy.csv --jitter-tolerance 0.25 --ioc evil.example.com --ioc "*.bad-domain.com"

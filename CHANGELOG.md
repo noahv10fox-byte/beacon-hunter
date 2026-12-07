@@ -51,6 +51,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 
 ## [0.2.1] - 2026-12-06
 
+### Added
+- CSV report output (`-f csv`) with spreadsheet formula-injection protection
+  (CWE-1236) for SOC/spreadsheet workflows.
+- JSONL ingest is now streamed line-by-line (with per-line size cap) and whole-file
+  JSON is guarded by a 256 MiB limit to avoid memory exhaustion.
+- `--fail-on {none,low,medium,high}` CI gate that fails only at/above a confidence
+  level (combines score + confidence).
+
 ### Security
 - Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape
   sequences, C0/C1 control characters, bidi overrides, collapses whitespace and

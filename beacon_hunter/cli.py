@@ -26,6 +26,7 @@ from beacon_hunter.ingest.csv_ingest import COLUMN_ALIASES, _find_col, event_fro
 from beacon_hunter.ingest.json_ingest import parse_json
 from beacon_hunter.ingest.zeek_ingest import parse_zeek, parse_zeek_dns
 from beacon_hunter.reporting.console import print_findings
+from beacon_hunter.reporting.csv_report import write_csv
 from beacon_hunter.reporting.html_report import write_html
 from beacon_hunter.reporting.json_report import write_json
 from beacon_hunter.reporting.markdown_report import write_markdown
@@ -160,6 +161,10 @@ def _write_report(findings: List[Finding], fmt: str, output: Optional[str], min_
         out_path = output or "findings.md"
         write_markdown(findings, out_path, min_score=min_score)
         console.print(f"[green]Markdown report written to {out_path}[/green]")
+    elif fmt == "csv":
+        out_path = output or "findings.csv"
+        write_csv(findings, out_path, min_score=min_score)
+        console.print(f"[green]CSV report written to {out_path}[/green]")
     else:
         print_findings(findings, min_score=min_score)
 
@@ -179,9 +184,11 @@ def main():
 @click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
 @click.option("--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)")
 @click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
-@click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown"]), default="table")
+@click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]), default="table")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
-def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, ioc_list, output_format, output):
+@click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
+              help="Exit non-zero only for findings at/above this confidence (none = never fail)")
+def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, ioc_list, output_format, output, fail_on):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
     if min_score is not None:
@@ -198,7 +205,14 @@ def analyze(path, fmt, baseline_path, config_path, min_score, jitter_tolerance, 
 
     baseline = _load_baseline(baseline_path) if baseline_path else None
     findings = _analyze_groups(events, config, baseline)
-    actionable = [f for f in findings if f.score >= config.min_score]
+    rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
+    if rank == 0:
+        actionable = []
+    else:
+        actionable = [
+            f for f in findings
+            if f.score >= config.min_score and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
+        ]
 
     _write_report(findings, output_format, output, config.min_score)
 
