@@ -176,10 +176,32 @@ def test_config_check_valid_and_unknown_key(tmp_path):
 
 def test_config_check_flags_bad_values(tmp_path):
     path = tmp_path / "bad.yaml"
-    path.write_text("min_samples: 1\njitter_tolerance: 2\n", encoding="utf-8")
+    path.write_text("min_samples: 1\njitter_tolerance: 2\nstream_poll_seconds: 0\n", encoding="utf-8")
     res = CliRunner().invoke(main, ["config-check", "--config", str(path)])
     assert res.exit_code == 1
     assert "min_samples" in res.output
+    assert "stream_poll_seconds" in res.output
+
+
+def test_config_check_accepts_positive_stream_poll_interval(tmp_path):
+    path = tmp_path / "poll.yaml"
+    path.write_text("stream_poll_seconds: 0.000001\n", encoding="utf-8")
+
+    res = CliRunner().invoke(main, ["config-check", "--config", str(path)])
+
+    assert res.exit_code == 0, res.output
+    assert "Configuration is valid" in res.output
+
+
+def test_config_check_rejects_huge_stream_poll_integer(tmp_path):
+    path = tmp_path / "huge-poll.yaml"
+    path.write_text(f"stream_poll_seconds: 1{'0' * 1000}\n", encoding="utf-8")
+
+    res = CliRunner().invoke(main, ["config-check", "--config", str(path)])
+
+    assert res.exit_code == 1
+    assert "stream_poll_seconds" in res.output
+    assert "Traceback" not in res.output
 
 
 def test_sarif_has_stable_fingerprints(tmp_path):

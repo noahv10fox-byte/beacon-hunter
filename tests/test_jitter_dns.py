@@ -96,6 +96,12 @@ def test_new_destination_for_source_signal():
 def test_dns_entropy_and_base_domain():
     assert _base_domain("a.b.c.evil.com") == "evil.com"
     assert _base_domain("evil.com") == "evil.com"
+    assert _base_domain("a.example.co.uk") == "example.co.uk"
+    assert _base_domain("b.example.co.uk") == "example.co.uk"
+    assert _base_domain("a.other.co.uk") == "other.co.uk"
+    assert _base_domain("a.example.com.au") == "example.com.au"
+    assert _base_domain("b.other.com.au") == "other.com.au"
+    assert _base_domain("beacon.customer.pages.dev") == "customer.pages.dev"
     assert _shannon_entropy("aaaaaa") < _shannon_entropy("aZ3kQ9xP2m")
 
 

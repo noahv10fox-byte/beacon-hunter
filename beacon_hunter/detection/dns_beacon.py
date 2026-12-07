@@ -7,9 +7,13 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List
 
+from publicsuffixlist import PublicSuffixList
+
 from beacon_hunter.config import Config
 from beacon_hunter.detection.periodicity import PeriodicityResult, analyze_periodicity
 from beacon_hunter.ingest.base import Event
+
+_PSL = PublicSuffixList()
 
 
 @dataclass
@@ -38,10 +42,8 @@ def _shannon_entropy(s: str) -> float:
 
 
 def _base_domain(qname: str) -> str:
-    parts = (qname or "").lower().rstrip(".").split(".")
-    if len(parts) <= 2:
-        return ".".join(parts)
-    return ".".join(parts[-2:])
+    domain = (qname or "").lower().rstrip(".")
+    return _PSL.privatesuffix(domain) or domain
 
 
 def _subdomain(qname: str, base: str) -> str:

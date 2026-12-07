@@ -70,7 +70,7 @@ weak periodicity still fails only at `medium`/`low`.
    ```
 4. **Acknowledge noise once**, then keep the gate meaningful:
    ```shell
-   beacon-hunter ack findings.json --note "ticketing SaaS"   # or edit the ack file
+   beacon-hunter ack findings.json --reason "ticketing SaaS"   # or edit the ack file
    beacon-hunter analyze ./logs/proxy.csv --ack-file ack.json --fail-on high
    ```
 5. **Gate in CI** on high confidence rather than raw score:

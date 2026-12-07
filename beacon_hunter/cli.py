@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 import sys
 import time
@@ -69,6 +70,21 @@ def _load_config(config_path):
         return Config.load(config_path)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _is_positive_finite_number(value):
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
+
+
+def _positive_finite_float(ctx, param, value):
+    if value is not None and not _is_positive_finite_number(value):
+        raise click.BadParameter("must be finite and greater than zero", ctx=ctx, param=param)
+    return value
 
 
 def _load_ioc_file(path):
@@ -549,7 +565,13 @@ def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, al
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option("--min-score", type=int, default=None)
-@click.option("--poll", type=float, default=None, help="Poll interval seconds")
+@click.option(
+    "--poll",
+    type=float,
+    callback=_positive_finite_float,
+    default=None,
+    help="Poll interval seconds (must be greater than zero)",
+)
 @click.option("--window-seconds", type=int, default=None, help="Rolling window size in seconds")
 def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, window_seconds):
     """Follow a growing log file and alert on beaconing (streaming/incremental)."""
@@ -560,6 +582,8 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
         config.stream_poll_seconds = poll
     if window_seconds is not None:
         config.stream_window_seconds = window_seconds
+    if not _is_positive_finite_number(config.stream_poll_seconds):
+        raise click.ClickException("stream_poll_seconds must be finite and greater than zero")
     baseline = _load_baseline(baseline_path) if baseline_path else None
 
     console.print(
@@ -694,6 +718,8 @@ def config_check(config_path):
         problems.append("business hours must be within 0-24")
     if cfg.periodicity_cv_threshold <= 0:
         problems.append("periodicity_cv_threshold must be > 0")
+    if not _is_positive_finite_number(cfg.stream_poll_seconds):
+        problems.append("stream_poll_seconds must be finite and > 0")
     if not 0 <= cfg.jitter_tolerance < 1:
         problems.append("jitter_tolerance must be in [0, 1)")
     if (
