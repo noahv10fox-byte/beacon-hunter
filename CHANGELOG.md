@@ -4,6 +4,80 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 [SemVer](https://semver.org/).
 
+## [0.3.0] - 2026-12-07
+
+### Added
+- MITRE ATT&CK annotation on findings: conservative mapping to T1071 /
+  T1071.001 / T1071.004, T1571, T1105 and T1568.002, surfaced in JSON, SARIF,
+  CSV, Markdown, HTML and the console detail view. Mapping never alters scores.
+- `summary` block in network and DNS JSON reports (findings by confidence, top
+  source hosts/domains).
+- Allowlist and IOC lists accept CIDR ranges (e.g. `10.0.0.0/8`); malformed
+  entries are ignored instead of silently matching nothing.
+- `selftest` command: five built-in synthetic scenarios (fixed beacon, jittered
+  beacon, random noise, allowlist dampening, DNS DGA) as an install/health check.
+- `--top N` to limit table output to the highest-scoring findings.
+- `report` command to re-render a saved findings JSON into any format without
+  re-running detection.
+- Docker image (non-root, `selftest` as default command), `.dockerignore`,
+  pre-commit hooks, issue/PR templates, and a packaging CI job.
+
+### Changed
+- Scoring excludes signals it could not evaluate (no baseline, no user-agent
+  data) via an `applicable` flag, so missing context no longer dilutes a strong
+  detection. A clean periodic beacon now reaches high confidence without a
+  baseline; random traffic stays low.
+- Signal serialization records `applicable` for auditing and round-trips
+  through `report`.
+
+### Fixed
+- Streaming mode no longer loses or corrupts events that arrive split across
+  polls: `LineTailer` buffers partial lines, resets on truncation/rotation, and
+  bounds memory for files without newlines.
+- Streaming alerts escape log-derived fields (Rich markup / terminal escapes).
+- CSV parsing no longer aborts on a single cell longer than the stdlib 128 KiB
+  field limit, and a header with unnamed (empty) columns no longer crashes.
+- Zeek parsing strips CRLF line endings and honours `#separator`, so Windows
+  copies of `conn.log`/`dns.log` no longer pollute fields with ``.
+- Corrupt/truncated `.gz` inputs, deeply nested JSON documents and malformed
+  JSONL lines are tolerated instead of raising, keeping all successfully parsed
+  events.
+- DNS JSON output is sanitized and never emits `NaN`/`Infinity` (invalid JSON).
+- Baseline files with hostile/corrupt values (strings where numbers/lists are
+  expected, `NaN`, bad timestamps) load safely.
+- Ports outside 0-65535 are discarded instead of being treated as unusual ports.
+
+## [0.2.1] - 2026-12-06
+
+### Added
+- CSV report output (`-f csv`) with spreadsheet formula-injection protection
+  (CWE-1236) for SOC/spreadsheet workflows.
+- JSONL ingest is streamed line-by-line (with a per-line size cap) and whole-file
+  JSON is guarded by a 256 MiB limit to avoid memory exhaustion.
+- `--fail-on {none,low,medium,high}` CI gate that fails only at/above a confidence
+  level (combines score + confidence).
+- Transparent `.gz` decompression for CSV/JSON/Zeek inputs (gzip-bomb guarded).
+- CSV delimiter auto-detection (comma, semicolon, tab, pipe).
+- Multiple input files per run for `analyze`, `analyze-dns`, and `baseline`.
+- CLI overrides `--min-samples` and `--cv-threshold`.
+- `--ioc-file` to load IOCs from a text file (one per line, `#` comments).
+- Fuzz-style tests over random telemetry; fixed `to_int` crashing on
+  `inf`/`-inf`/`nan`/overflowing floats.
+
+### Security
+- Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape
+  sequences, C0/C1 control characters, bidi overrides, collapses whitespace and
+  caps field length for every value originating from telemetry.
+- Console output escapes Rich markup and strips terminal escape sequences
+  (blocks terminal escape / log injection from malicious hostnames/UA).
+- HTML report HTML-escapes all dynamic cells and adds a restrictive
+  Content-Security-Policy (`default-src 'none'`) plus `no-referrer`.
+- Markdown report neutralizes link/image/HTML injection (escapes brackets,
+  backticks, pipes, `*`, `_`, and `&`).
+- JSON and SARIF reports sanitize string fields (defense in depth) while staying
+  valid JSON.
+- `tests/test_security.py` covers terminal/HTML/Markdown/JSON injection.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
@@ -17,12 +91,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   patterns (long/high-entropy subdomains, many unique subdomains). Includes a
   Zeek `dns.log` parser.
 - Business-hours time-window signal for low-and-slow, workday-scoped beacons.
-- HTML dashboard report (`-f html`): timeline, top destinations, per-finding drill-down.
+- HTML dashboard report (`-f html`): timeline, top destinations, per-finding
+  drill-down.
 - Markdown report output (`-f markdown`) for PR comments and tickets.
-- Streaming/incremental mode (`analyze-stream`) that follows a growing log with a
-  rolling window and real-time alerts.
+- Streaming/incremental mode (`analyze-stream`) that follows a growing log with
+  a rolling window and real-time alerts.
 - `py.typed` (PEP 561) marker and package data.
-- CI workflow (ruff + pytest + coverage across Python 3.9–3.12).
+- CI workflow (ruff + pytest + coverage across Python 3.9-3.12).
 - `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`.
 
 ### Changed
@@ -49,56 +124,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `Event.group_key` and business-hours signal tolerate a missing proto/timestamp.
 - JSON ingest now parses float-string numbers (e.g. `"443.0"`) consistently.
 
-## [0.2.1] - 2026-12-06
-
-### Added
-- CSV report output (`-f csv`) with spreadsheet formula-injection protection
-  (CWE-1236) for SOC/spreadsheet workflows.
-- JSONL ingest is now streamed line-by-line (with per-line size cap) and whole-file
-  JSON is guarded by a 256 MiB limit to avoid memory exhaustion.
-- `--fail-on {none,low,medium,high}` CI gate that fails only at/above a confidence
-  level (combines score + confidence).
-- Transparent `.gz` decompression for CSV/JSON/Zeek inputs (gzip-bomb guarded).
-- CSV delimiter auto-detection (comma, semicolon, tab, pipe).
-- Multiple input files per run for `analyze`, `analyze-dns`, and `baseline`.
-- CLI overrides `--min-samples` and `--cv-threshold`.
-- `report` command to re-render a saved findings JSON into any output format
-  (HTML/JSON/SARIF/Markdown/CSV/table) without re-running detection.
-- `--ioc-file` to load IOCs from a text file (one per line, `#` comments).
-- Fuzz-style tests over random telemetry; fixed `to_int` crashing on
-  `inf`/`-inf`/`nan`/overflowing floats.
-- `selftest` command: runs five built-in synthetic scenarios (fixed beacon,
-  jittered beacon, random noise, allowlist dampening, DNS DGA) and exits non-zero
-  on failure — a quick install/health check.
-- `--top N` to limit table output to the highest-scoring findings.
-- JSON report now includes a `summary` block with findings by confidence and the
-  top source hosts by max score.
-- Findings now carry a conservative MITRE ATT&CK mapping (T1071 / T1071.001 /
-  T1071.004, T1571, T1105, T1568.002) surfaced in JSON, SARIF, CSV, Markdown,
-  HTML and the console detail view.
-- Allowlist and IOC lists accept CIDR ranges (e.g. `10.0.0.0/8`).
-- DNS JSON output is sanitized, never emits `NaN`/`Infinity`, and includes a
-  `summary` block (by confidence, top sources, top domains).
-- Repository polish: `Dockerfile` (non-root, `selftest` default), `.dockerignore`,
-  `.pre-commit-config.yaml`, and GitHub issue/PR templates.
-
-### Security
-- Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape
-  sequences, C0/C1 control characters, bidi overrides, collapses whitespace and
-  caps field length for every value originating from telemetry.
-- Console output escapes Rich markup and strips terminal escape sequences
-  (blocks terminal escape / log injection from malicious hostnames/UA).
-- HTML report HTML-escapes all dynamic cells and adds a restrictive
-  Content-Security-Policy (`default-src 'none'`) plus `no-referrer`.
-- Markdown report neutralizes link/image/HTML injection (escapes brackets,
-  backticks, pipes, `*`, `_`, and `&`).
-- JSON and SARIF reports sanitize string fields (defense in depth) while staying
-  valid JSON.
-- Added `tests/test_security.py` covering terminal/HTML/Markdown/JSON injection.
-
 ## [0.1.0] - 2026-12-05
 
 ### Added
 - Initial release: CSV/JSON/Zeek ingest, periodicity (CV) detection, baseline
-  learning, weighted context signals, 0–100 scoring with A–F grade, console/JSON/
+  learning, weighted context signals, 0-100 scoring with A-F grade, console/JSON/
   SARIF output, and `--min-score` CI gating.

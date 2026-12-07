@@ -23,7 +23,7 @@ from beacon_hunter.detection.periodicity import analyze_periodicity
 from beacon_hunter.detection.scoring import Finding, score_finding
 from beacon_hunter.detection.signals import compute_signals
 from beacon_hunter.ingest.base import Event, normalize_events
-from beacon_hunter.ingest.csv_ingest import COLUMN_ALIASES, _find_col, event_from_row, parse_csv
+from beacon_hunter.ingest.csv_ingest import COLUMN_ALIASES, _find_col, event_from_row, parse_csv, to_port
 from beacon_hunter.ingest.json_ingest import parse_json
 from beacon_hunter.ingest.zeek_ingest import parse_zeek, parse_zeek_dns
 from beacon_hunter.reporting.console import print_findings
@@ -110,7 +110,7 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
         events = []
         fields: List[str] = []
         for line in lines:
-            line = line.rstrip("\n")
+            line = line.rstrip("\r\n")
             if line.startswith("#fields"):
                 fields = line.split("\t")[1:]
                 continue
@@ -127,7 +127,7 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
                     ts=parse_ts(row.get("ts")),
                     src_ip=(row.get("id.orig_h") or "").strip(),
                     dst=(row.get("id.resp_h") or "").strip().lower(),
-                    dst_port=to_int(row.get("id.resp_p")),
+                    dst_port=to_port(row.get("id.resp_p")),
                     proto=(row.get("proto") or "tcp").strip().lower(),
                     bytes_sent=to_int(row.get("orig_bytes"), 0) or 0,
                     bytes_received=to_int(row.get("resp_bytes"), 0) or 0,

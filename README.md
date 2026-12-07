@@ -12,7 +12,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - Do not use it to monitor individuals without proper authorization and legal basis.
 - Treat all findings as hypotheses requiring investigation, not as proof.
 
-## Features (v0.2)
+## Features (v0.3)
 
 - **Multi-source ingest**: CSV (delimiter auto-detected), JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log; transparent `.gz` decompression; multiple input files per run.
 - **Periodicity detection**: interval analysis (mean, std, CV, dominant period) per (src, dst, port/proto).

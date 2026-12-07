@@ -5,26 +5,39 @@ from __future__ import annotations
 from typing import Dict, List
 
 from .base import Event, parse_ts
-from .csv_ingest import to_int
+from .csv_ingest import to_int, to_port
 from .io_utils import open_text
 
 
 def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event]:
     events: List[Event] = []
     fields: List[str] = []
-    with open_text(path) as f:
+    sep = "\t"
+    try:
+        fh = open_text(path)
+    except (OSError, EOFError, UnicodeError):
+        return events
+    with fh as f:
         for line in f:
-            line = line.rstrip("\n")
+            line = line.rstrip("\r\n")
             if not line.strip():
                 continue
+            if line.startswith("#separator"):
+                # Zeek may declare its field separator, e.g. "#separator \x09".
+                raw = line[len("#separator"):].strip()
+                try:
+                    sep = raw.encode("utf-8").decode("unicode_escape") or "\t"
+                except (UnicodeDecodeError, ValueError):
+                    sep = "\t"
+                continue
             if line.startswith("#fields"):
-                fields = line.split("\t")[1:]
+                fields = line.split(sep)[1:]
                 continue
             if line.startswith("#"):
                 continue
             if not fields:
                 continue
-            cols = line.split("\t")
+            cols = line.split(sep)
             if len(cols) < len(fields):
                 continue
             row: Dict[str, str] = dict(zip(fields, cols))
@@ -44,7 +57,7 @@ def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event
                 host = row.get("host") or row.get("server_name")
                 if host and host != "-":
                     dst = host.lower()
-                dst_port = to_int(row.get("id.resp_p"))
+                dst_port = to_port(row.get("id.resp_p"))
                 proto = (row.get("proto") or "tcp").strip().lower()
                 bytes_sent = to_int(row.get("orig_bytes"), 0) or 0
                 bytes_received = to_int(row.get("resp_bytes"), 0) or 0

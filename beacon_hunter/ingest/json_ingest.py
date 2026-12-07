@@ -7,7 +7,7 @@ import os
 from typing import Any, Dict, List, Optional
 
 from .base import Event, parse_ts
-from .csv_ingest import COLUMN_ALIASES, to_int
+from .csv_ingest import COLUMN_ALIASES, to_int, to_port
 from .io_utils import open_text
 
 # Refuse to load a whole-file JSON document larger than this into memory.
@@ -38,7 +38,7 @@ def _event_from_obj(obj: Dict[str, Any]) -> Event:
     ts = parse_ts(_get_field(obj, "ts"))
     src_ip = str(_get_field(obj, "src_ip") or "").strip()
     dst = str(_get_field(obj, "dst") or "").strip().lower()
-    dst_port = _coerce_int(_get_field(obj, "dst_port"))
+    dst_port = to_port(_get_field(obj, "dst_port"))
     proto = str(_get_field(obj, "proto") or "tcp").strip().lower()
     bytes_sent = _coerce_int(_get_field(obj, "bytes_sent")) or 0
     bytes_received = _coerce_int(_get_field(obj, "bytes_received")) or 0
@@ -71,19 +71,23 @@ def parse_jsonl(path: str) -> List[Event]:
     Lines that are blank, too large, invalid JSON, or not objects are skipped.
     """
     events: List[Event] = []
-    with open_text(path) as f:
-        for line in f:
-            if len(line) > MAX_LINE_BYTES:
-                continue
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(obj, dict):
-                events.append(_event_from_obj(obj))
+    try:
+        with open_text(path) as f:
+            for line in f:
+                if len(line) > MAX_LINE_BYTES:
+                    continue
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except (json.JSONDecodeError, RecursionError):
+                    continue
+                if isinstance(obj, dict):
+                    events.append(_event_from_obj(obj))
+    except (OSError, EOFError, UnicodeError):
+        # Truncated/corrupt file: keep the events parsed so far.
+        pass
     return events
 
 
@@ -97,9 +101,12 @@ def parse_json(path: str) -> List[Event]:
 
     # For files small enough, try whole-document JSON (array / object / wrapper).
     if size <= MAX_JSON_BYTES:
-        with open_text(path) as f:
-            # Cap decompressed size too (guards against gzip bombs).
-            content = f.read(MAX_JSON_BYTES + 1)
+        try:
+            with open_text(path) as f:
+                # Cap decompressed size too (guards against gzip bombs).
+                content = f.read(MAX_JSON_BYTES + 1)
+        except (OSError, EOFError, UnicodeError):
+            return events
         if len(content) > MAX_JSON_BYTES:
             return parse_jsonl(path)
         content = content.strip()
@@ -107,8 +114,9 @@ def parse_json(path: str) -> List[Event]:
             return events
         try:
             data = json.loads(content)
-        except json.JSONDecodeError:
-            data = None
+        except (json.JSONDecodeError, RecursionError, MemoryError):
+            # Deeply nested/huge documents: fall back to line-oriented parsing.
+            return parse_jsonl(path)
         if isinstance(data, list):
             for obj in data:
                 if isinstance(obj, dict):

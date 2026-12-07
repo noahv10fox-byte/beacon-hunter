@@ -25,6 +25,16 @@ COLUMN_ALIASES = {
 
 _DELIMITER_CANDIDATES = ",;\t|"
 
+# The stdlib default (128 KiB) aborts parsing on a single long cell such as a
+# verbose user-agent or an embedded payload dump. Raise it, but keep a bound.
+_MAX_CSV_FIELD = 1 << 20  # 1 MiB
+try:  # pragma: no cover - depends on the platform C long width
+    csv.field_size_limit(_MAX_CSV_FIELD)
+except (OverflowError, ValueError):  # pragma: no cover
+    pass
+
+MAX_PORT = 65535
+
 
 def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
     """Coerce a CSV cell to int, tolerating blanks, '-', and floats like '12.0'."""
@@ -52,8 +62,17 @@ def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
             return default
 
 
+def to_port(value: Any) -> Optional[int]:
+    """Coerce to a valid TCP/UDP port, or None when out of range/invalid."""
+    v = to_int(value)
+    if v is None or v < 0 or v > MAX_PORT:
+        return None
+    return v
+
+
 def _find_col(headers: List[str], field: str) -> Optional[str]:
-    headers_l = [h.strip().lower() for h in headers]
+    # Headers can contain None (trailing delimiters produce an unnamed column).
+    headers_l = [(h or "").strip().lower() for h in headers]
     for alias in COLUMN_ALIASES.get(field, []):
         alias_l = alias.lower()
         if alias_l in headers_l:
@@ -73,7 +92,7 @@ def event_from_row(row: Dict[str, Any], mapping: Dict[str, Optional[str]], sourc
     ts = parse_ts(row.get(mapping["ts"]) if mapping["ts"] else None)
     src_ip = (_clean(row.get(mapping["src_ip"])) or "") if mapping["src_ip"] else ""
     dst = (_clean(row.get(mapping["dst"])) or "").lower() if mapping["dst"] else ""
-    dst_port = to_int(row.get(mapping["dst_port"]) if mapping["dst_port"] else None)
+    dst_port = to_port(row.get(mapping["dst_port"]) if mapping["dst_port"] else None)
     proto = (_clean(row.get(mapping["proto"])) or "tcp").lower() if mapping["proto"] else "tcp"
     bytes_sent = to_int(row.get(mapping["bytes_sent"]) if mapping["bytes_sent"] else None, 0) or 0
     bytes_received = to_int(row.get(mapping["bytes_received"]) if mapping["bytes_received"] else None, 0) or 0
@@ -106,18 +125,25 @@ def _detect_delimiter(sample: str) -> str:
 def parse_csv(path: str, delimiter: Optional[str] = None) -> List[Event]:
     """Parse a CSV file into normalized events. Delimiter is auto-detected if None."""
     events: List[Event] = []
-    with open_text(path, newline="") as f:
-        sample = f.read(65536)
-        f.seek(0)
-        if delimiter is None:
-            delimiter = _detect_delimiter(sample)
-        reader = csv.DictReader(f, delimiter=delimiter)
-        if not reader.fieldnames:
-            return events
-        mapping = {field: _find_col(reader.fieldnames, field) for field in COLUMN_ALIASES}
-        for row in reader:
+    try:
+        with open_text(path, newline="") as f:
+            sample = f.read(65536)
+            f.seek(0)
+            if delimiter is None:
+                delimiter = _detect_delimiter(sample)
+            reader = csv.DictReader(f, delimiter=delimiter)
+            if not reader.fieldnames:
+                return events
+            mapping = {field: _find_col(reader.fieldnames, field) for field in COLUMN_ALIASES}
             try:
-                events.append(event_from_row(row, mapping, source="csv"))
-            except (ValueError, TypeError):
-                continue
+                for row in reader:
+                    try:
+                        events.append(event_from_row(row, mapping, source="csv"))
+                    except (ValueError, TypeError):
+                        continue
+            except (csv.Error, UnicodeError, OSError, EOFError):
+                # Truncated or corrupt input (e.g. a cut-off .gz): keep what parsed.
+                pass
+    except (OSError, EOFError, UnicodeError):
+        return events
     return events
