@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Beacon Hunter in research, reports, or tooling, please cite it."
+title: "Beacon Hunter: jitter-tolerant beaconing detection for authorized telemetry"
+abstract: >-
+  Beacon Hunter ingests authorized proxy, firewall, DNS and Zeek telemetry and
+  flags periodic command-and-control-like beaconing, including jittered beacons,
+  with explainable per-signal scoring, baseline learning, DNS/DGA heuristics and
+  CI-friendly gating.
+type: software
+authors:
+  - family-names: Aguilar
+    given-names: Noah
+license: MIT
+repository-code: "https://github.com/noahv10fox-byte/beacon-hunter"
+url: "https://github.com/noahv10fox-byte/beacon-hunter"
+version: 0.3.0
+date-released: 2026-12-07
+keywords:
+  - beaconing
+  - command-and-control
+  - blue-team
+  - detection
+  - dfir
+  - network-security

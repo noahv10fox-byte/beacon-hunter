@@ -1,5 +1,9 @@
 # Beacon Hunter
 
+[![CI](https://github.com/noahv10fox-byte/beacon-hunter/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/beacon-hunter/actions/workflows/ci.yml)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 **Detect periodic C2-like beaconing and synthetic communications in authorized network telemetry.**
 
 Blue-team detection tool: ingests authorized proxy/DNS/firewall/Zeek logs, learns a baseline of normal traffic, and flags destinations that communicate with suspicious regularity (including jittered beacons), unusual volume, or anomalous context.
@@ -235,8 +239,10 @@ beacon-hunter/
     reporting/             # console, json, dns, sarif, html dashboard, markdown, csv
   tests/
   examples/
-  .github/workflows/ci.yml
-  SECURITY.md / CONTRIBUTING.md / CHANGELOG.md / LICENSE
+  .github/workflows/ci.yml   # lint, format, tests 3.9-3.12, coverage, package
+  .github/workflows/release.yml  # tag -> audit, build, GitHub release
+  SECURITY.md / CONTRIBUTING.md / CODE_OF_CONDUCT.md / CHANGELOG.md
+  LICENSE / CITATION.cff
 ```
 
 ## Docker

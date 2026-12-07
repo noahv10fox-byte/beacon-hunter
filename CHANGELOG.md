@@ -28,6 +28,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `--since`/`--until` analysis windows and `--dedupe` for overlapping logs.
 - `config-check` command: prints effective settings, rejects unknown keys and
   out-of-range values (min_samples, jitter tolerance, business hours, timezone).
+- Coverage gate (80%) in CI, a tag-triggered release workflow (pip-audit,
+  build, twine check, GitHub release), `CODE_OF_CONDUCT.md`, `CITATION.cff`,
+  `.editorconfig` and README badges.
 - Code is formatted with `ruff format` and CI enforces it; `.gitattributes`
   normalizes line endings; Dependabot tracks pip and Actions updates.
 - `--allow` on `analyze`/`analyze-dns` to allowlist destinations inline, and
