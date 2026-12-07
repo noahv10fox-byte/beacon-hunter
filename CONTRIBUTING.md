@@ -36,6 +36,11 @@ CI runs the same checks on Python 3.9–3.12.
 3. Wire it into `_load_events` in `cli.py` and export it from `ingest/__init__.py`.
 4. Add a test with a small sample.
 
+## Documentation
+
+Architecture, tuning guidance and integration recipes live in `docs/`. Update
+them when you change scoring weights, add a report format or add a CLI command.
+
 ## Code style
 
 - Keep the tool dependency-light (click, rich, pyyaml).

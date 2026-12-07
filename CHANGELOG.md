@@ -14,7 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   source hosts/domains).
 - Allowlist and IOC lists accept CIDR ranges (e.g. `10.0.0.0/8`); malformed
   entries are ignored instead of silently matching nothing.
-- `selftest` command: five built-in synthetic scenarios (fixed beacon, jittered
+- `selftest` command: six built-in synthetic scenarios (fixed beacon, jittered
   beacon, random noise, allowlist dampening, DNS DGA) as an install/health check.
 - `--top N` to limit table output to the highest-scoring findings.
 - `report` command to re-render a saved findings JSON into any format without
@@ -32,6 +32,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   out-of-range values (min_samples, jitter tolerance, business hours, timezone).
 - `explain` command: per-signal contribution points, ATT&CK tags and a
   counterfactual score if the destination were allowlisted.
+- `ack` command: turns a findings JSON into ack-file entries (fingerprint +
+  reason + destination) and merges with an existing ack file.
+- `campaigns` command: groups saved findings by shared destination
+  infrastructure across distinct sources; `--relax` folds IPv4 into /24, IPv6
+  into /64 and hostnames into their parent domain.
+- `docs/architecture.md`, `docs/tuning.md` and `docs/recipes.md`, plus a
+  standalone opt-in `scripts/forward_ndjson.py` webhook forwarder (the detector
+  itself stays network-free).
 - NDJSON output (`-f ndjson`) for line-oriented SIEM/shipper pipelines.
 - `--metrics-out` Prometheus textfile metrics (findings by confidence, top score,
   suppressed count) for dashboards and alerting.
@@ -90,6 +98,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - SARIF results carry `partialFingerprints`, letting GitHub code scanning track
   the same flow across runs instead of reopening duplicate alerts.
 - Ports outside 0-65535 are discarded instead of being treated as unusual ports.
+- Windows console output is UTF-8 when attached to a terminal, so tables no
+  longer show mojibake; redirected output keeps the caller's encoding.
 - ISO-8601 timestamp parsing uses the C `fromisoformat` fast path first
   (measured ~3.8x faster than the previous strptime loop), and JSON ingest
   builds one lowercase key map per object instead of rescanning per field.

@@ -37,6 +37,8 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Triage workflow**: stable finding fingerprints plus `--ack-file` to hide already-triaged noise while keeping the CI gate meaningful.
 - **Observability**: `--metrics-out` writes Prometheus textfile metrics (findings by confidence, top score, suppressed count) for Grafana/alerting without any network code.
 - **Explainable scoring**: `explain` prints the per-signal contribution points, ATT&CK tags and a counterfactual ("if allowlisted, score ~24"), so a reviewer can challenge the model instead of trusting a number.
+- **Triage helper**: `ack` turns reviewed findings into ack-file entries (fingerprint + reason) so the next run hides them without weakening the CI gate.
+- **Campaign view**: `campaigns` groups saved findings by destination shared across distinct sources, optionally folding IPs into /24 or /64 and hostnames into their parent domain.
 
 ## Install
 
@@ -86,10 +88,10 @@ beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
 beacon-hunter analyze ./logs/proxy.csv --allow "*.microsoft.com" --allow 10.0.0.0/8
 
 # Hide matching findings from this run only (regex on src and dst)
-beacon-hunter analyze ./logs/proxy.csv --exclude "^10\.0\.0\.0/8$" --exclude "test-hosts?\.
+beacon-hunter analyze ./logs/proxy.csv --exclude "^10\.0\.0\.0/8$" --exclude "test-hosts?\."
 
 # Analyze a window only, in your local office hours, ignoring duplicate rows
-beacon-hunter analyze ./logs/*.csv --format auto   --since 2026-12-01T00:00:00Z --until 2026-12-02T00:00:00Z   --tz Europe/Madrid --dedupe
+beacon-hunter analyze ./logs/*.csv --format auto --since 2026-12-01T00:00:00Z --until 2026-12-02T00:00:00Z --tz Europe/Madrid --dedupe
 
 # Validate a config before a hunt (unknown keys and bad values fail loudly)
 beacon-hunter config-check --config ./beacon-hunter.yaml
@@ -116,6 +118,12 @@ beacon-hunter explain findings.json --id BH-0003
 # NDJSON (one finding per line) for SIEM/shipper pipelines
 beacon-hunter analyze ./logs/proxy.csv -f ndjson -o findings.ndjson
 
+# Acknowledge reviewed findings so later runs hide them (writes ack.json)
+beacon-hunter ack findings.json --min-score 70 --reason "known SaaS" -o ack.json
+
+# Group findings by destination shared across several hosts (campaign view)
+beacon-hunter campaigns findings.json --relax -f markdown -o campaigns.md
+
 # Build a baseline from historical telemetry
 beacon-hunter baseline ./logs/clean.csv --format csv -o baseline.json
 
@@ -126,6 +134,13 @@ beacon-hunter analyze-dns ./logs/dns.log --format auto --fail-on high
 # Streaming / incremental (tail -f style) with rolling window
 beacon-hunter analyze-stream ./logs/proxy.csv --format csv --min-score 70 --poll 2 --window-seconds 3600
 ```
+
+## Documentation
+
+- [Architecture](docs/architecture.md): pipeline, data model, invariants and test layers.
+- [Tuning guide](docs/tuning.md): signal weights, confidence rules, workflow and pitfalls.
+- [Recipes](docs/recipes.md): webhook forwarding, SIEM/NDJSON, Prometheus, cron and CI gates.
+- [Security policy](SECURITY.md) and [threat model notes](SECURITY.md#threat-model-what-this-tool-defends-against).
 
 ## Quickstart (60 seconds)
 
@@ -254,7 +269,9 @@ for recall fails CI.
 ```text
 beacon-hunter/
   beacon_hunter/
-    cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report / selftest / config-check
+    cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report / ack / explain / campaigns / selftest / config-check
+    campaigns.py           # shared-infrastructure campaign correlation
+    suppress.py            # stable fingerprints and ack-file suppression
     config.py              # incl. CIDR-aware allowlist/IOC matching
     mitre.py               # heuristic ATT&CK mapping (never changes scores)
     ingest/                # csv, json/jsonl, zeek
@@ -263,6 +280,8 @@ beacon-hunter/
     reporting/             # console, json, dns, sarif, html dashboard, markdown, csv
   tests/
   examples/
+  docs/                    # architecture, tuning and integration recipes
+  scripts/                 # standalone, opt-in webhook forwarder
   .github/workflows/ci.yml   # lint, format, tests 3.9-3.12, coverage, package
   .github/workflows/release.yml  # tag -> audit, build, GitHub release
   SECURITY.md / CONTRIBUTING.md / CODE_OF_CONDUCT.md / CHANGELOG.md

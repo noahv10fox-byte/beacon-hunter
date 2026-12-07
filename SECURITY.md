@@ -17,9 +17,9 @@ individuals without a lawful basis and explicit authorization.
   stripped, field length is capped, and each format escapes for its context
   (HTML-escape, Markdown/HTML neutralization, Rich markup escape). HTML reports
   also ship a restrictive Content-Security-Policy (`default-src 'none'`).
-- Beacon Hunter makes no network connections and does not execute telemetry
-  content. It still does not treat telemetry as trusted for business logic:
-  findings are heuristic.
+- It does not execute telemetry content, and telemetry is never trusted for
+  business logic: findings are heuristic. The only network-capable code in the
+  repository is the separate, opt-in `scripts/forward_ndjson.py` example.
 - Do not treat generated reports as trusted input to another system without
   validation.
 
