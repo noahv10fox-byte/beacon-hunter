@@ -29,6 +29,7 @@ def test_analyze_table(tmp_path):
         [sys.executable, "-m", "beacon_hunter.cli", "analyze", csv_path, "--format", "csv"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     # Should find beacon and exit 1 (min_score default 70, beacon likely >= 70)
     assert (
@@ -56,6 +57,7 @@ def test_analyze_json_output(tmp_path):
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     assert os.path.exists(out_path)
     with open(out_path) as f:
@@ -82,6 +84,7 @@ def test_baseline_command(tmp_path):
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     assert os.path.exists(baseline_path)
     with open(baseline_path) as f:
@@ -116,6 +119,7 @@ def test_allow_flag_dampens_finding(tmp_path):
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     assert result.returncode == 0
     with open(out_path, encoding="utf-8") as fh:
@@ -139,8 +143,8 @@ def test_analyze_dns_fail_on_none_never_fails(tmp_path):
     csv_path = str(tmp_path / "dns.csv")
     _make_dns_csv(csv_path)
     base = [sys.executable, "-m", "beacon_hunter.cli", "analyze-dns", csv_path, "--format", "csv"]
-    assert subprocess.run(base, capture_output=True, text=True).returncode == 1
-    assert subprocess.run(base + ["--fail-on", "none"], capture_output=True, text=True).returncode == 0
+    assert subprocess.run(base, capture_output=True, text=True, encoding="utf-8").returncode == 1
+    assert subprocess.run(base + ["--fail-on", "none"], capture_output=True, text=True, encoding="utf-8").returncode == 0
 
 
 def test_format_auto_inference():

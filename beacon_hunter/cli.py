@@ -50,8 +50,6 @@ def _force_utf8_console() -> None:
     if sys.platform != "win32":
         return
     for stream in (sys.stdout, sys.stderr):
-        if not getattr(stream, "isatty", lambda: False)():
-            continue  # redirected output keeps the caller's encoding
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is None:
             continue
@@ -62,6 +60,18 @@ def _force_utf8_console() -> None:
 
 
 console = Console()
+
+_BANNER = (
+    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588   \u2588\u2588\u2588  \n"
+    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588  \u2588  \u2588     \u2588     \u2588  \u2588  \u2588  \u2588   \u2588   \n"
+    "\u2588       \u2588   \u2588\u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588    \u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588\u2588   \u2588   \n"
+    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588 \u2588   \u2588        \u2588  \u2588     \u2588  \u2588   \u2588   \n"
+    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588  \u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588   \u2588     \u2588  \u2588  \u2588\u2588\u2588  \n"
+    "\n"
+    "dev by 15yrs old student.\n"
+)
+
+
 
 
 def _load_config(config_path):
@@ -292,6 +302,15 @@ def _write_report(
 def main():
     """Beacon Hunter — detect periodic beaconing in authorized telemetry."""
     _force_utf8_console()
+    for _stream in (sys.stderr,):
+        _rec = getattr(_stream, "reconfigure", None)
+        if _rec is not None:
+            try:
+                _rec(encoding="utf-8")
+            except (OSError, ValueError):
+                pass
+    if getattr(sys.stderr, 'isatty', lambda: False)():
+        click.echo(_BANNER, err=True)
 
 
 @main.command()
