@@ -42,39 +42,42 @@ def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event
                 continue
             row: Dict[str, str] = dict(zip(fields, cols))
 
-            ts = parse_ts(row.get("ts"))
-            src_ip = (row.get("id.orig_h") or "").strip()
+            try:
+                ts = parse_ts(row.get("ts"))
+                src_ip = (row.get("id.orig_h") or "").strip()
 
-            if is_dns:
-                dst = (row.get("query") or row.get("id.resp_h") or "").strip().lower()
-                dst_port = 53
-                proto = "udp"
-                bytes_sent = to_int(row.get("orig_bytes"), 0) or 0
-                bytes_received = to_int(row.get("resp_bytes"), 0) or 0
-            else:
-                dst = (row.get("id.resp_h") or "").strip().lower()
-                # Prefer host name / TLS SNI / HTTP host if available
-                host = row.get("host") or row.get("server_name")
-                if host and host != "-":
-                    dst = host.lower()
-                dst_port = to_port(row.get("id.resp_p"))
-                proto = (row.get("proto") or "tcp").strip().lower()
-                bytes_sent = to_int(row.get("orig_bytes"), 0) or 0
-                bytes_received = to_int(row.get("resp_bytes"), 0) or 0
+                if is_dns:
+                    dst = (row.get("query") or row.get("id.resp_h") or "").strip().lower()
+                    dst_port = 53
+                    proto = "udp"
+                    bytes_sent = to_int(row.get("orig_bytes"), 0) or 0
+                    bytes_received = to_int(row.get("resp_bytes"), 0) or 0
+                else:
+                    dst = (row.get("id.resp_h") or "").strip().lower()
+                    # Prefer host name / TLS SNI / HTTP host if available
+                    host = row.get("host") or row.get("server_name")
+                    if host and host != "-":
+                        dst = host.lower()
+                    dst_port = to_port(row.get("id.resp_p"))
+                    proto = (row.get("proto") or "tcp").strip().lower()
+                    bytes_sent = to_int(row.get("orig_bytes"), 0) or 0
+                    bytes_received = to_int(row.get("resp_bytes"), 0) or 0
 
-            events.append(
-                Event(
-                    ts=ts,
-                    src_ip=src_ip,
-                    dst=dst,
-                    dst_port=dst_port,
-                    proto=proto,
-                    bytes_sent=bytes_sent,
-                    bytes_received=bytes_received,
-                    source=source,
-                    raw=row,
+                events.append(
+                    Event(
+                        ts=ts,
+                        src_ip=src_ip,
+                        dst=dst,
+                        dst_port=dst_port,
+                        proto=proto,
+                        bytes_sent=bytes_sent,
+                        bytes_received=bytes_received,
+                        source=source,
+                        raw=row,
+                    )
                 )
-            )
+            except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                continue
     return events
 
 

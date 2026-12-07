@@ -254,18 +254,34 @@ def parse_csv(path: str, delimiter: Optional[str] = None) -> List[Event]:
             if delimiter is None:
                 delimiter = _detect_delimiter(sample)
             reader = csv.DictReader(f, delimiter=delimiter)
-            if not reader.fieldnames:
+            try:
+                fieldnames = reader.fieldnames
+            except (csv.Error, UnicodeError, OSError, EOFError, ValueError, TypeError):
                 return events
-            mapping = {field: _find_col(reader.fieldnames, field) for field in COLUMN_ALIASES}
+            if not fieldnames:
+                return events
+            try:
+                mapping = {field: _find_col(fieldnames, field) for field in COLUMN_ALIASES}
+            except (ValueError, TypeError):
+                return events
             try:
                 for row in reader:
                     try:
                         events.append(event_from_row(row, mapping, source="csv"))
                     except (ValueError, TypeError):
                         continue
-            except (csv.Error, UnicodeError, OSError, EOFError):
-                # Truncated or corrupt input (e.g. a cut-off .gz): keep what parsed.
+            except (
+                csv.Error,
+                UnicodeError,
+                OSError,
+                EOFError,
+                ValueError,
+                TypeError,
+                RecursionError,
+                MemoryError,
+            ):
+                # Truncated or corrupt input (e.g. a cut-off .gz or NUL bytes): keep what parsed.
                 pass
-    except (OSError, EOFError, UnicodeError):
+    except (OSError, EOFError, UnicodeError, csv.Error, ValueError, TypeError, RecursionError, MemoryError):
         return events
     return events

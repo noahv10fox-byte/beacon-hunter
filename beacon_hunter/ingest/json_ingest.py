@@ -100,7 +100,10 @@ def parse_jsonl(path: str) -> List[Event]:
                 except (json.JSONDecodeError, RecursionError):
                     continue
                 if isinstance(obj, dict):
-                    events.append(_event_from_obj(obj))
+                    try:
+                        events.append(_event_from_obj(obj))
+                    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                        continue
     except (OSError, EOFError, UnicodeError):
         # Truncated/corrupt file: keep the events parsed so far.
         pass
@@ -130,21 +133,30 @@ def parse_json(path: str) -> List[Event]:
             return events
         try:
             data = json.loads(content)
-        except (json.JSONDecodeError, RecursionError, MemoryError):
+        except (json.JSONDecodeError, ValueError, TypeError, RecursionError, MemoryError):
             # Deeply nested/huge documents: fall back to line-oriented parsing.
             return parse_jsonl(path)
         if isinstance(data, list):
             for obj in data:
                 if isinstance(obj, dict):
-                    events.append(_event_from_obj(obj))
+                    try:
+                        events.append(_event_from_obj(obj))
+                    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                        continue
             return events
         if isinstance(data, dict):
             if "events" in data and isinstance(data["events"], list):
                 for obj in data["events"]:
                     if isinstance(obj, dict):
-                        events.append(_event_from_obj(obj))
+                        try:
+                            events.append(_event_from_obj(obj))
+                        except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                            continue
                 return events
-            events.append(_event_from_obj(data))
+            try:
+                events.append(_event_from_obj(data))
+            except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                pass
             return events
 
     # Large file or JSONL: stream it. (A multi-GB JSON array cannot be streamed

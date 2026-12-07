@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "beacon-hunter"
-version = "0.3.0"
+version = "0.3.1"
 description = "Detect periodic C2-like beaconing and synthetic communications in authorized network telemetry."
 readme = "README.md"
 license = "MIT"
