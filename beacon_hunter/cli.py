@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import sys
 import time
 from datetime import timedelta
@@ -324,6 +325,12 @@ def main():
     help="JSON list of acknowledged finding fingerprints to hide",
 )
 @click.option(
+    "--exclude",
+    "exclude_patterns",
+    multiple=True,
+    help="Skip findings whose src or dst matches this regex (repeatable)",
+)
+@click.option(
     "--metrics-out",
     type=click.Path(dir_okay=False),
     default=None,
@@ -352,6 +359,7 @@ def analyze(
     allow_empty,
     ack_file,
     metrics_out,
+    exclude_patterns,
 ):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
@@ -391,6 +399,14 @@ def analyze(
 
     baseline = _load_baseline(baseline_path) if baseline_path else None
     findings = _analyze_groups(events, config, baseline)
+    if exclude_patterns:
+        compiled = []
+        for pattern in exclude_patterns:
+            try:
+                compiled.append(re.compile(pattern))
+            except re.error as exc:
+                raise click.BadParameter(f"invalid --exclude regex {pattern!r}: {exc}") from exc
+        findings = [f for f in findings if not any(p.search(f.dst) or p.search(f.src_ip) for p in compiled)]
     findings, suppressed_count = _filter_suppressed(findings, ack_file)
     rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
     if rank == 0:

@@ -85,6 +85,9 @@ beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
 # Suppress a known-good destination without editing the config
 beacon-hunter analyze ./logs/proxy.csv --allow "*.microsoft.com" --allow 10.0.0.0/8
 
+# Hide matching findings from this run only (regex on src and dst)
+beacon-hunter analyze ./logs/proxy.csv --exclude "^10\.0\.0\.0/8$" --exclude "test-hosts?\.
+
 # Analyze a window only, in your local office hours, ignoring duplicate rows
 beacon-hunter analyze ./logs/*.csv --format auto   --since 2026-12-01T00:00:00Z --until 2026-12-02T00:00:00Z   --tz Europe/Madrid --dedupe
 

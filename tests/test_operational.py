@@ -311,3 +311,35 @@ def test_report_can_emit_ndjson(tmp_path):
     res = CliRunner().invoke(main, ["report", str(findings), "-f", "ndjson", "-o", str(out)])
     assert res.exit_code == 0, res.output
     assert json.loads(out.read_text(encoding="utf-8").splitlines()[0])["dst"] == "evil.example.com"
+
+
+def test_exclude_regex_filters_findings(tmp_path):
+    csv = _csv(tmp_path / "ex.csv")
+    out = tmp_path / "ex.json"
+    res = CliRunner().invoke(
+        main,
+        [
+            "analyze",
+            csv,
+            "-f",
+            "json",
+            "-o",
+            str(out),
+            "--min-score",
+            "0",
+            "--fail-on",
+            "none",
+            "--exclude",
+            r"^evil\.",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert _findings(str(out)) == []
+
+
+def test_exclude_invalid_regex_is_clean_error(tmp_path):
+    csv = _csv(tmp_path / "ex2.csv")
+    res = CliRunner().invoke(main, ["analyze", csv, "--exclude", "["])
+    assert res.exit_code != 0
+    assert "invalid --exclude regex" in res.output
+    assert "Traceback" not in res.output
