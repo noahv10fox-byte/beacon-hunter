@@ -158,7 +158,7 @@ def _analyze_groups(events: List[Event], config: Config, baseline: Optional[Base
     return findings
 
 
-def _write_report(findings: List[Finding], fmt: str, output: Optional[str], min_score: int) -> None:
+def _write_report(findings: List[Finding], fmt: str, output: Optional[str], min_score: int, limit: Optional[int] = None) -> None:
     if fmt == "json":
         out_path = output or "findings.json"
         write_json(findings, out_path, min_score=min_score)
@@ -180,7 +180,7 @@ def _write_report(findings: List[Finding], fmt: str, output: Optional[str], min_
         write_csv(findings, out_path, min_score=min_score)
         console.print(f"[green]CSV report written to {out_path}[/green]")
     else:
-        print_findings(findings, min_score=min_score)
+        print_findings(findings, min_score=min_score, limit=limit)
 
 
 @click.group()
@@ -205,7 +205,8 @@ def main():
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 @click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
               help="Exit non-zero only for findings at/above this confidence (none = never fail)")
-def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, ioc_files, output_format, output, fail_on):
+@click.option("--top", type=int, default=None, help="Show only the top N findings in table output")
+def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, ioc_files, output_format, output, fail_on, top):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
     if min_score is not None:
@@ -237,7 +238,7 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
             if f.score >= config.min_score and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
         ]
 
-    _write_report(findings, output_format, output, config.min_score)
+    _write_report(findings, output_format, output, config.min_score, top)
 
     if actionable:
         console.print(f"\n[red][!] {len(actionable)} finding(s) at or above threshold {config.min_score}[/red]")
@@ -439,6 +440,28 @@ def baseline(paths, fmt, output, window_days):
     b = build_baseline(events, window_days=window_days)
     b.save(output)
     console.print(f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]")
+
+
+@main.command("selftest")
+def selftest():
+    """Run built-in synthetic checks to confirm the installation works."""
+    from beacon_hunter.selftest import run_selftest
+
+    results = run_selftest()
+    table = Table(title="Beacon Hunter Self-Test", show_lines=True)
+    table.add_column("Scenario")
+    table.add_column("Result", justify="center")
+    table.add_column("Detail", style="dim")
+    for r in results:
+        mark = "[green]PASS[/green]" if r["ok"] else "[red]FAIL[/red]"
+        table.add_row(r["name"], mark, str(r["detail"]))
+    console.print(table)
+    failed = [r for r in results if not r["ok"]]
+    if failed:
+        console.print(f"[red]{len(failed)} self-test scenario(s) failed.[/red]")
+        sys.exit(1)
+    console.print(f"[green]All {len(results)} self-test scenarios passed.[/green]")
+    sys.exit(0)
 
 
 @main.command("report")

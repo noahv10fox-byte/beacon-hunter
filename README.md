@@ -56,6 +56,9 @@ beacon-hunter analyze ./logs/proxy.csv -f csv -o findings.csv
 # Gate: fail if any finding scores above 70
 beacon-hunter analyze ./logs/proxy.csv --min-score 70
 
+# Show only the top 5 findings in the table
+beacon-hunter analyze ./logs/proxy.csv --top 5
+
 # Gate by confidence: only fail on high-confidence findings
 beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
 
@@ -65,6 +68,9 @@ beacon-hunter analyze ./logs/proxy.csv --min-samples 8 --cv-threshold 0.15
 # Jitter tolerance and IOC flagging (inline or from a file)
 beacon-hunter analyze ./logs/proxy.csv --jitter-tolerance 0.25 --ioc evil.example.com --ioc "*.bad-domain.com"
 beacon-hunter analyze ./logs/proxy.csv --ioc-file ./threat_intel/iocs.txt
+
+# Verify the installation works end-to-end (synthetic scenarios)
+beacon-hunter selftest
 
 # Re-render a saved JSON report into any format without re-running detection
 beacon-hunter report findings.json -f html -o report.html
@@ -135,7 +141,7 @@ stream_window_seconds: 3600
 ```text
 beacon-hunter/
   beacon_hunter/
-    cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report
+    cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report / selftest
     config.py
     ingest/                # csv, json/jsonl, zeek
     baseline/              # baseline learning (per-source known dsts)

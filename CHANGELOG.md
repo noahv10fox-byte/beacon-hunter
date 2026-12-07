@@ -67,6 +67,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `--ioc-file` to load IOCs from a text file (one per line, `#` comments).
 - Fuzz-style tests over random telemetry; fixed `to_int` crashing on
   `inf`/`-inf`/`nan`/overflowing floats.
+- `selftest` command: runs five built-in synthetic scenarios (fixed beacon,
+  jittered beacon, random noise, allowlist dampening, DNS DGA) and exits non-zero
+  on failure — a quick install/health check.
+- `--top N` to limit table output to the highest-scoring findings.
 
 ### Security
 - Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape

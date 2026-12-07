@@ -117,3 +117,28 @@ def test_fuzz_parsers_random_bytes(tmp_path):
         assert isinstance(parse_csv(str(p)), list)
         assert isinstance(parse_json(str(p)), list)
         assert isinstance(parse_zeek(str(p)), list)
+
+
+def test_selftest_all_pass():
+    from beacon_hunter.selftest import run_selftest
+
+    results = run_selftest()
+    assert len(results) == 5
+    assert all(r["ok"] for r in results), [r for r in results if not r["ok"]]
+
+
+def test_selftest_command_exit_zero():
+    runner = CliRunner()
+    res = runner.invoke(main, ["selftest"])
+    assert res.exit_code == 0, res.output
+
+
+def test_top_limits_table_rows():
+    runner = CliRunner()
+    res = runner.invoke(
+        main,
+        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), str(ROOT / "examples/sample_jitter.csv"), "--min-score", "50", "--top", "1"],
+    )
+    assert res.exit_code in (0, 1)
+    # one table row plus at most one detail heading
+    assert res.output.count("BH-") <= 2

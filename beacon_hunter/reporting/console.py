@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 from rich.console import Console
 from rich.markup import escape
@@ -14,9 +14,11 @@ from beacon_hunter.safe import clean
 console = Console()
 
 
-def print_findings(findings: List[Finding], min_score: int = 0) -> None:
-    """Print findings as a rich table."""
-    filtered = [f for f in findings if f.score >= min_score]
+def print_findings(findings: List[Finding], min_score: int = 0, limit: Optional[int] = None) -> None:
+    """Print findings as a rich table (optionally limited to the top N by score)."""
+    filtered = sorted([f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True)
+    if limit is not None and limit >= 0:
+        filtered = filtered[:limit]
     if not filtered:
         console.print("[green]No beacon findings above threshold.[/green]")
         return
@@ -35,7 +37,7 @@ def print_findings(findings: List[Finding], min_score: int = 0) -> None:
     table.add_column("Conf", justify="center")
     table.add_column("Top Signal", style="dim")
 
-    for f in sorted(filtered, key=lambda x: x.score, reverse=True):
+    for f in filtered:
         score_color = "red" if f.score >= 80 else "yellow" if f.score >= 60 else "green"
         top_signal = max(f.signals.signals, key=lambda s: s.score * s.weight, default=None)
         top_name = escape(top_signal.name) if top_signal else "-"
