@@ -310,7 +310,12 @@ def main():
 @click.option("--until", default=None, help="Only analyze events at/before this timestamp")
 @click.option("--dedupe", is_flag=True, help="Drop identical duplicate events (overlapping logs)")
 @click.option("--allow-empty", is_flag=True, help="Exit 0 instead of 3 when no events are parsed")
-@click.option("--ack-file", type=click.Path(exists=True, dir_okay=False), default=None, help="JSON list of acknowledged finding fingerprints to hide")
+@click.option(
+    "--ack-file",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="JSON list of acknowledged finding fingerprints to hide",
+)
 def analyze(
     paths,
     fmt,
@@ -414,7 +419,12 @@ def analyze(
     "--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)"
 )
 @click.option("--allow-empty", is_flag=True, help="Exit 0 instead of 3 when no events are parsed")
-@click.option("--ack-file", type=click.Path(exists=True, dir_okay=False), default=None, help="JSON list of acknowledged fingerprints to hide")
+@click.option(
+    "--ack-file",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="JSON list of acknowledged fingerprints to hide",
+)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
 def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, ack_file, output):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""

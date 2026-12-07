@@ -200,6 +200,7 @@ def test_sarif_has_stable_fingerprints(tmp_path):
 
 # --- suppression ------------------------------------------------------------
 
+
 def test_json_findings_carry_a_fingerprint(tmp_path):
     csv = _csv(tmp_path / "fp.csv")
     out = tmp_path / "fp.json"
@@ -221,7 +222,9 @@ def test_ack_file_hides_findings_and_passes_gate(tmp_path):
     )
     fp = _findings(str(first))[0]["fingerprint"]
     ack = tmp_path / "ack.json"
-    ack.write_text(json.dumps({"suppressed": [{"fingerprint": fp, "reason": "known SaaS"}]}), encoding="utf-8")
+    ack.write_text(
+        json.dumps({"suppressed": [{"fingerprint": fp, "reason": "known SaaS"}]}), encoding="utf-8"
+    )
 
     out = tmp_path / "second.json"
     res = runner.invoke(
