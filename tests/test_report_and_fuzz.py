@@ -1,0 +1,119 @@
+"""Tests for `report`, `--ioc-file`, and fuzz-style parser robustness."""
+
+import json
+import random
+from datetime import datetime, timedelta, timezone
+
+from click.testing import CliRunner
+
+from beacon_hunter.cli import main
+from beacon_hunter.config import Config
+from beacon_hunter.detection.periodicity import analyze_periodicity
+from beacon_hunter.detection.scoring import Finding, score_finding
+from beacon_hunter.detection.signals import compute_signals
+from beacon_hunter.ingest.base import Event, parse_ts
+from beacon_hunter.ingest.csv_ingest import parse_csv
+from beacon_hunter.ingest.json_ingest import _event_from_obj, parse_json
+from beacon_hunter.ingest.zeek_ingest import parse_zeek
+
+ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
+
+
+def _finding():
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    events = [
+        Event(ts=base + timedelta(seconds=i * 60), src_ip="10.0.0.5", dst="evil-c2.example.com", dst_port=443, proto="tcp", bytes_sent=100, bytes_received=50)
+        for i in range(12)
+    ]
+    cfg = Config()
+    p = analyze_periodicity(events, min_samples=5)
+    sig = compute_signals(events, p, cfg, baseline=None)
+    return score_finding(events, p, sig, cfg, finding_counter=0)
+
+
+def test_finding_roundtrip_dict():
+    f = _finding()
+    d = f.to_dict()
+    g = Finding.from_dict(d)
+    assert g.dst == f.dst
+    assert abs(g.score - f.score) < 0.05
+    assert g.confidence == f.confidence
+    assert g.sample_count == f.sample_count
+    assert len(g.signals.signals) == len(f.signals.signals)
+
+
+def test_report_command_rerenders_json(tmp_path):
+    f = _finding()
+    src = tmp_path / "f.json"
+    src.write_text(json.dumps({"tool": "beacon-hunter", "findings": [f.to_dict()]}), encoding="utf-8")
+    out = tmp_path / "r.html"
+    runner = CliRunner()
+    res = runner.invoke(main, ["report", str(src), "-f", "html", "-o", str(out)])
+    assert res.exit_code == 0, res.output
+    html = out.read_text(encoding="utf-8")
+    assert "evil-c2.example.com" in html
+
+
+def test_report_command_rejects_non_findings(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"hello": "world"}), encoding="utf-8")
+    runner = CliRunner()
+    res = runner.invoke(main, ["report", str(bad), "-f", "json", "-o", str(tmp_path / "o.json")])
+    assert res.exit_code != 0
+
+
+def test_ioc_file_sets_high_confidence(tmp_path):
+    ioc = tmp_path / "iocs.txt"
+    ioc.write_text("# comment line\nevil-c2.example.com\n", encoding="utf-8")
+    out = tmp_path / "o.json"
+    runner = CliRunner()
+    res = runner.invoke(
+        main,
+        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--ioc-file", str(ioc), "-f", "json", "-o", str(out)],
+    )
+    assert res.exit_code in (0, 1)
+    data = json.loads(out.read_text(encoding="utf-8"))
+    evil = [x for x in data["findings"] if x["dst"] == "evil-c2.example.com"]
+    assert evil and evil[0]["confidence"] == "high"
+
+
+def test_fuzz_json_event_from_random_dicts():
+    rng = random.Random(1234)
+    keys = ["timestamp", "time", "ts", "src_ip", "dst", "dst_port", "bytes_sent", "user_agent", "proto"]
+    for _ in range(300):
+        obj = {}
+        for k in rng.sample(keys, rng.randint(0, len(keys))):
+            choice = rng.randint(0, 4)
+            if choice == 0:
+                obj[k] = rng.randint(-10**9, 10**12)
+            elif choice == 1:
+                obj[k] = rng.random() * 1e18
+            elif choice == 2:
+                obj[k] = "".join(chr(rng.randint(1, 0x2FFF)) for _ in range(rng.randint(0, 20)))
+            elif choice == 3:
+                obj[k] = rng.choice([None, "-", "", "nan", "inf", True])
+            else:
+                obj[k] = [rng.randint(0, 9) for _ in range(3)]
+        e = _event_from_obj(obj)  # must not raise
+        assert isinstance(e, Event)
+
+
+def test_fuzz_parse_ts_random():
+    rng = random.Random(99)
+    for _ in range(500):
+        if rng.random() < 0.5:
+            v = rng.uniform(-1e15, 1e15)
+        else:
+            v = "".join(chr(rng.randint(0, 0x2FFF)) for _ in range(rng.randint(0, 15)))
+        parse_ts(v)  # must not raise
+
+
+def test_fuzz_parsers_random_bytes(tmp_path):
+    rng = random.Random(7)
+    for i in range(20):
+        blob = bytes(rng.randint(0, 255) for _ in range(rng.randint(0, 400)))
+        p = tmp_path / f"f{i}.dat"
+        p.write_bytes(blob)
+        assert isinstance(parse_csv(str(p)), list)
+        assert isinstance(parse_json(str(p)), list)
+        assert isinstance(parse_zeek(str(p)), list)

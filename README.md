@@ -62,8 +62,12 @@ beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
 # Tune detection from the CLI
 beacon-hunter analyze ./logs/proxy.csv --min-samples 8 --cv-threshold 0.15
 
-# Jitter tolerance and IOC flagging
+# Jitter tolerance and IOC flagging (inline or from a file)
 beacon-hunter analyze ./logs/proxy.csv --jitter-tolerance 0.25 --ioc evil.example.com --ioc "*.bad-domain.com"
+beacon-hunter analyze ./logs/proxy.csv --ioc-file ./threat_intel/iocs.txt
+
+# Re-render a saved JSON report into any format without re-running detection
+beacon-hunter report findings.json -f html -o report.html
 
 # Build a baseline from historical telemetry
 beacon-hunter baseline ./logs/clean.csv --format csv -o baseline.json
@@ -131,7 +135,7 @@ stream_window_seconds: 3600
 ```text
 beacon-hunter/
   beacon_hunter/
-    cli.py                 # analyze / analyze-dns / analyze-stream / baseline
+    cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report
     config.py
     ingest/                # csv, json/jsonl, zeek
     baseline/              # baseline learning (per-source known dsts)

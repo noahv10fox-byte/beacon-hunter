@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 from beacon_hunter.config import Config
 from beacon_hunter.detection.periodicity import PeriodicityResult
-from beacon_hunter.detection.signals import SignalSet
-from beacon_hunter.ingest.base import Event
+from beacon_hunter.detection.signals import Signal, SignalSet
+from beacon_hunter.ingest.base import Event, parse_ts
 from beacon_hunter.safe import clean
 
 
@@ -62,6 +62,51 @@ class Finding:
             },
             "signals": self.signals.to_dict(),
         }
+
+    @classmethod
+    def from_dict(cls, d: Dict) -> "Finding":
+        """Reconstruct a Finding from its serialized form (used by `report`)."""
+        p = d.get("periodicity") or {}
+        periodicity = PeriodicityResult(
+            sample_count=int(d.get("sample_count", 0) or 0),
+            mean_interval=float(p.get("mean_interval", 0.0) or 0.0),
+            std_interval=float(p.get("std_interval", 0.0) or 0.0),
+            cv=float(p.get("cv", 1.0) or 1.0),
+            dominant_period=p.get("dominant_period"),
+            jitter_ratio=float(p.get("jitter_ratio", 0.0) or 0.0),
+            is_periodic=bool(p.get("is_periodic", False)),
+            is_jittered=bool(p.get("is_jittered", False)),
+        )
+        signals = SignalSet(
+            [
+                Signal(
+                    name=str(s.get("name", "")),
+                    score=float(s.get("score", 0.0) or 0.0),
+                    weight=float(s.get("weight", 0.0) or 0.0),
+                    evidence=str(s.get("evidence", "")),
+                )
+                for s in (d.get("signals") or [])
+                if isinstance(s, dict)
+            ]
+        )
+        first = parse_ts(d.get("first_seen")) or datetime.now(timezone.utc)
+        last = parse_ts(d.get("last_seen")) or first
+        port = d.get("dst_port")
+        return cls(
+            finding_id=str(d.get("finding_id", "BH-???")),
+            src_ip=str(d.get("src_ip", "")),
+            dst=str(d.get("dst", "")),
+            dst_port=int(port) if port is not None and str(port).strip() != "" else None,
+            proto=str(d.get("proto", "tcp")),
+            score=float(d.get("score", 0.0) or 0.0),
+            grade=str(d.get("grade", "F")),
+            confidence=str(d.get("confidence", "low")),
+            sample_count=int(d.get("sample_count", 0) or 0),
+            first_seen=first,
+            last_seen=last,
+            periodicity=periodicity,
+            signals=signals,
+        )
 
 
 def _grade(score: float) -> str:

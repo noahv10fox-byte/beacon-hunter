@@ -43,6 +43,20 @@ def _load_config(config_path):
         raise click.ClickException(str(exc)) from exc
 
 
+def _load_ioc_file(path):
+    """Load IOCs from a text file: one per line, '#' comments and blanks ignored."""
+    out = []
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.split("#", 1)[0].strip()
+                if line:
+                    out.append(line)
+    except OSError as exc:
+        raise click.ClickException(f"Could not read IOC file {path}: {exc}") from exc
+    return out
+
+
 def _load_baseline(baseline_path):
     """Load a baseline JSON file, converting corruption into a clean CLI error."""
     try:
@@ -186,11 +200,12 @@ def main():
 @click.option("--min-samples", type=int, default=None, help="Minimum events per group")
 @click.option("--cv-threshold", type=float, default=None, help="CV threshold for strict periodicity")
 @click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
+@click.option("--ioc-file", "ioc_files", multiple=True, type=click.Path(exists=True, dir_okay=False), help="Load IOCs from file(s), one per line")
 @click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]), default="table")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 @click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
               help="Exit non-zero only for findings at/above this confidence (none = never fail)")
-def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, output_format, output, fail_on):
+def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, ioc_files, output_format, output, fail_on):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
     if min_score is not None:
@@ -203,6 +218,8 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
         config.periodicity_cv_threshold = cv_threshold
     if ioc_list:
         config.ioc_domains.extend(list(ioc_list))
+    for ioc_path in ioc_files:
+        config.ioc_domains.extend(_load_ioc_file(ioc_path))
 
     events = normalize_events([e for p in paths for e in _load_events(p, fmt)])
     if not events:
@@ -422,6 +439,27 @@ def baseline(paths, fmt, output, window_days):
     b = build_baseline(events, window_days=window_days)
     b.save(output)
     console.print(f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]")
+
+
+@main.command("report")
+@click.argument("input", type=click.Path(exists=True, dir_okay=False))
+@click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]), default="html")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
+@click.option("--min-score", type=int, default=0)
+def report_cmd(input, output_format, output, min_score):
+    """Re-render a saved findings JSON into another format (no re-detection)."""
+    try:
+        data = json.loads(Path(input).read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(f"Could not read findings file {input}: {exc}") from exc
+    if isinstance(data, dict) and isinstance(data.get("findings"), list):
+        items = data["findings"]
+    elif isinstance(data, list):
+        items = data
+    else:
+        raise click.ClickException("Not a Beacon Hunter findings file (expected a list or {'findings': [...]}).")
+    findings = [Finding.from_dict(x) for x in items if isinstance(x, dict)]
+    _write_report(findings, output_format, output, min_score)
 
 
 if __name__ == "__main__":

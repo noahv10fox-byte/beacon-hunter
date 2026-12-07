@@ -62,6 +62,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - CSV delimiter auto-detection (comma, semicolon, tab, pipe).
 - Multiple input files per run for `analyze`, `analyze-dns`, and `baseline`.
 - CLI overrides `--min-samples` and `--cv-threshold`.
+- `report` command to re-render a saved findings JSON into any output format
+  (HTML/JSON/SARIF/Markdown/CSV/table) without re-running detection.
+- `--ioc-file` to load IOCs from a text file (one per line, `#` comments).
+- Fuzz-style tests over random telemetry; fixed `to_int` crashing on
+  `inf`/`-inf`/`nan`/overflowing floats.
 
 ### Security
 - Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape

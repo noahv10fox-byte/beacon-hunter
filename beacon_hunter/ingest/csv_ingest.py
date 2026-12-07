@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from typing import Any, Dict, List, Optional
 
 from .base import Event, parse_ts
@@ -40,8 +41,14 @@ def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
         return int(s)
     except ValueError:
         try:
-            return int(float(s))
+            f = float(s)
         except (ValueError, TypeError):
+            return default
+        if not math.isfinite(f):
+            return default
+        try:
+            return int(f)
+        except (ValueError, OverflowError):
             return default
 
 
