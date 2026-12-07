@@ -100,3 +100,15 @@ def test_analyze_dns_fail_on_none_never_fails(tmp_path):
     base = [sys.executable, "-m", "beacon_hunter.cli", "analyze-dns", csv_path, "--format", "csv"]
     assert subprocess.run(base, capture_output=True, text=True).returncode == 1
     assert subprocess.run(base + ["--fail-on", "none"], capture_output=True, text=True).returncode == 0
+
+
+def test_format_auto_inference():
+    from beacon_hunter.cli import _infer_format
+
+    assert _infer_format("a.CSV") == "csv"
+    assert _infer_format("events.csv.gz") == "csv"
+    assert _infer_format("conn.log") == "zeek"
+    assert _infer_format("dns.log.gz") == "zeek"
+    assert _infer_format("events.jsonl") == "json"
+    assert _infer_format("events.ndjson") == "json"
+    assert _infer_format("mystery.dat") == "csv"

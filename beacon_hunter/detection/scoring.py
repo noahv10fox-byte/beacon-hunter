@@ -54,6 +54,9 @@ class Finding:
                 "cv": round(self.periodicity.cv, 4),
                 "mean_interval": round(self.periodicity.mean_interval, 2),
                 "std_interval": round(self.periodicity.std_interval, 2),
+                "min_interval": round(self.periodicity.min_interval, 2),
+                "max_interval": round(self.periodicity.max_interval, 2),
+                "interval_grid": self.periodicity.interval_grid,
                 "dominant_period": round(self.periodicity.dominant_period, 2)
                 if self.periodicity.dominant_period
                 else None,
@@ -73,6 +76,9 @@ class Finding:
             sample_count=int(d.get("sample_count", 0) or 0),
             mean_interval=float(p.get("mean_interval", 0.0) or 0.0),
             std_interval=float(p.get("std_interval", 0.0) or 0.0),
+            min_interval=float(p.get("min_interval", 0.0) or 0.0),
+            max_interval=float(p.get("max_interval", 0.0) or 0.0),
+            interval_grid=(float(p["interval_grid"]) if p.get("interval_grid") else None),
             cv=float(p.get("cv", 1.0) or 1.0),
             dominant_period=p.get("dominant_period"),
             jitter_ratio=float(p.get("jitter_ratio", 0.0) or 0.0),

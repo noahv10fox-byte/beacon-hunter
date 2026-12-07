@@ -58,6 +58,7 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                     "sample_count": f.sample_count,
                     "cv": round(f.periodicity.cv, 4),
                     "jitter_ratio": round(f.periodicity.jitter_ratio, 3),
+                    "interval_grid": f.periodicity.interval_grid,
                     "is_periodic": f.periodicity.is_periodic,
                     "is_jittered": f.periodicity.is_jittered,
                     "mitre": mitre,

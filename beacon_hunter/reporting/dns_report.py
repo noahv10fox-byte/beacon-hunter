@@ -36,6 +36,9 @@ def _periodicity(p) -> Dict:
         "mean_interval": round(_finite(p.mean_interval), 2),
         "std_interval": round(_finite(p.std_interval), 2),
         "jitter_ratio": round(_finite(p.jitter_ratio), 3),
+        "min_interval": round(_finite(p.min_interval), 2),
+        "max_interval": round(_finite(p.max_interval), 2),
+        "interval_grid": getattr(p, "interval_grid", None),
         "is_periodic": bool(p.is_periodic),
         "is_jittered": bool(p.is_jittered),
     }

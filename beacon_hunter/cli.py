@@ -69,7 +69,21 @@ def _load_baseline(baseline_path):
         raise click.ClickException(f"Could not read baseline {baseline_path}: {exc}") from exc
 
 
+def _infer_format(path: str) -> str:
+    """Guess the input format from the file extension (``.gz`` transparent)."""
+    name = str(path).lower()
+    if name.endswith(".gz"):
+        name = name[:-3]
+    if name.endswith((".log", ".zeek")):
+        return "zeek"
+    if name.endswith((".json", ".jsonl", ".ndjson")):
+        return "json"
+    return "csv"
+
+
 def _load_events(path: str, fmt: str, dns: bool = False) -> List[Event]:
+    if fmt == "auto":
+        fmt = _infer_format(path)
     if fmt == "csv":
         return parse_csv(path)
     if fmt == "json":
@@ -196,7 +210,7 @@ def main():
 
 @main.command()
 @click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv", help="Input format")
+@click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv", help="Input format (auto = infer from extension)")
 @click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Baseline JSON file")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Config file")
 @click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
@@ -255,7 +269,7 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
 
 @main.command("analyze-dns")
 @click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
+@click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option("--min-score", type=int, default=None, help="Minimum score to report (default: config min_score)")
 @click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
@@ -410,7 +424,7 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
 
 @main.command()
 @click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="csv")
+@click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv")
 @click.option("--output", "-o", type=click.Path(dir_okay=False), default="baseline.json")
 @click.option("--window-days", type=int, default=7)
 def baseline(paths, fmt, output, window_days):

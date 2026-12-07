@@ -69,8 +69,10 @@ def print_findings(findings: List[Finding], min_score: int = 0, limit: Optional[
             )
             console.print(f"  First seen: {f.first_seen.isoformat()}")
             console.print(f"  Last seen:  {f.last_seen.isoformat()}")
+            grid = f", grid={f.periodicity.interval_grid:.0f}s" if f.periodicity.interval_grid else ""
             console.print(
                 f"  Periodicity: CV={f.periodicity.cv:.4f}, mean_interval={f.periodicity.mean_interval:.1f}s, "
+                f"range={f.periodicity.min_interval:.0f}-{f.periodicity.max_interval:.0f}s{grid}, "
                 f"jitter_ratio={f.periodicity.jitter_ratio:.2f}, periodic={f.periodicity.is_periodic}, "
                 f"jittered={f.periodicity.is_jittered}"
             )

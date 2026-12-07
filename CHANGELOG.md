@@ -19,6 +19,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `--top N` to limit table output to the highest-scoring findings.
 - `report` command to re-render a saved findings JSON into any format without
   re-running detection.
+- Periodicity metadata exposes interval min/max and a scheduler-grid hint
+  (`grid=60s`) in JSON, SARIF and the console detail view.
+- `--format auto` infers CSV/JSON/Zeek from the file extension (`.gz` aware).
 - `--allow` on `analyze`/`analyze-dns` to allowlist destinations inline, and
   `--fail-on`/`--top` on `analyze-dns` for parity with `analyze`.
 - Docker image (non-root, `selftest` as default command), `.dockerignore`,

@@ -38,6 +38,9 @@ pip install -e .
 # Analyze a CSV of proxy logs (comma/semicolon/tab auto-detected, .gz supported)
 beacon-hunter analyze ./logs/proxy.csv --format csv
 
+# Let the extension decide the parser (.csv/.json/.jsonl/.log, .gz transparent)
+beacon-hunter analyze ./logs/*.csv.gz ./logs/conn.log --format auto
+
 # Analyze several files at once
 beacon-hunter analyze ./logs/day1.csv.gz ./logs/day2.csv.gz --format csv
 
@@ -63,6 +66,9 @@ beacon-hunter analyze ./logs/proxy.csv --top 5
 # Gate by confidence: only fail on high-confidence findings
 beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
 
+# Suppress a known-good destination without editing the config
+beacon-hunter analyze ./logs/proxy.csv --allow "*.microsoft.com" --allow 10.0.0.0/8
+
 # Tune detection from the CLI
 beacon-hunter analyze ./logs/proxy.csv --min-samples 8 --cv-threshold 0.15
 
@@ -81,10 +87,47 @@ beacon-hunter baseline ./logs/clean.csv --format csv -o baseline.json
 
 # DNS beaconing analysis
 beacon-hunter analyze-dns ./logs/dns.csv --format csv --min-score 60 -o dns_findings.json
+beacon-hunter analyze-dns ./logs/dns.log --format auto --fail-on high
 
 # Streaming / incremental (tail -f style) with rolling window
 beacon-hunter analyze-stream ./logs/proxy.csv --format csv --min-score 70 --poll 2 --window-seconds 3600
 ```
+
+## Quickstart (60 seconds)
+
+```shell
+# 1. Confirm the installation works (no input files needed)
+beacon-hunter selftest
+
+# 2. Analyze the bundled sample proxy log
+beacon-hunter analyze examples/sample_telemetry.csv --format csv
+
+# 3. Jitter-tolerant detection and the DNS module
+beacon-hunter analyze examples/sample_jitter.csv --format csv
+beacon-hunter analyze-dns examples/sample_dns.csv --format csv
+```
+
+Bundled samples and what they demonstrate (`examples/`):
+
+| File | Demonstrates | Result on defaults |
+|------|--------------|--------------------|
+| `sample_telemetry.csv` | Fixed 60 s beacon to an unknown C2 domain next to normal traffic | `evil-c2.example.com` 80.5 (B, medium) |
+| `sample_jitter.csv` | Beacon whose interval varies +/-15% (evades strict CV) | `jitter-c2.example.com` 84.5 (B, medium) |
+| `sample_highjitter.csv` | Traffic too irregular to call a beacon | `highjitter-c2.example.com` 56.5 (D, low) |
+| `sample_dns.csv` | Periodic DNS queries with long, high-entropy labels | `evil-dga.com` 100.0 (high, DGA signals) |
+
+Scores are heuristics: they rank investigation candidates, they are not proof.
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Analysis completed and no finding met the gate (`--min-score` + `--fail-on`), or `--fail-on none` was used. |
+| `1` | At least one finding met the gate (useful for CI/SOC automation). |
+| `2` | Usage error (Click), e.g. a path that does not exist. |
+
+Importantly, `--fail-on none` reports findings but always exits `0`, and
+`--min-score` also filters what is written to reports.
 
 ## Configuration
 

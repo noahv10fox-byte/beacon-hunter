@@ -24,6 +24,9 @@ class PeriodicityResult:
     is_periodic: bool = False   # strict (low CV)
     is_jittered: bool = False   # periodic within jitter tolerance
     autocorr_peak: float = 0.0  # best autocorrelation value
+    # Nearest "scheduler grid" the mean interval lands on (60, 300, 3600, ...),
+    # when the fit is within 2%. A hint for triage, not a scoring input.
+    interval_grid: Optional[float] = None
     intervals: List[float] = field(default_factory=list)
 
     @property
@@ -42,6 +45,23 @@ class PeriodicityResult:
         # Autocorrelation boost
         autocorr_boost = self.autocorr_peak * 20.0
         return min(100.0, cv_score + jitter_boost + autocorr_boost)
+
+
+#: Common beacon scheduler periods, from seconds to a day.
+GRID_CANDIDATES = (
+    5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800,
+    3600, 5400, 7200, 10800, 14400, 21600, 43200, 86400,
+)
+
+
+def _grid_hint(mean: float, cv: float) -> Optional[float]:
+    """Return the scheduler period the mean interval matches, if any."""
+    if mean <= 0 or cv > 0.35:
+        return None
+    for grid in GRID_CANDIDATES:
+        if abs(mean - grid) / grid <= 0.02:
+            return float(grid)
+    return None
 
 
 def analyze_periodicity(
@@ -71,6 +91,7 @@ def analyze_periodicity(
     result.min_interval = min(intervals)
     result.max_interval = max(intervals)
     result.dominant_period = mean
+    result.interval_grid = _grid_hint(mean, result.cv)
 
     # Jitter ratio: fraction of intervals within +/-tolerance of mean
     if mean > 0:
