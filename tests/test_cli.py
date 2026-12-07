@@ -118,7 +118,8 @@ def test_allow_flag_dampens_finding(tmp_path):
         text=True,
     )
     assert result.returncode == 0
-    data = json.loads(open(out_path, encoding="utf-8").read())
+    with open(out_path, encoding="utf-8") as fh:
+        data = json.loads(fh.read())
     evil = [f for f in data["findings"] if f["dst"] == "evil.example.com"]
     assert evil and evil[0]["score"] < 70
 

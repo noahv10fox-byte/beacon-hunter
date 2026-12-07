@@ -97,7 +97,8 @@ def test_empty_dns_input_exits_3(tmp_path):
 
 
 def _findings(path):
-    return json.loads(open(path, encoding="utf-8").read())["findings"]
+    with open(path, encoding="utf-8") as fh:
+        return json.loads(fh.read())["findings"]
 
 
 def test_since_until_filter_events(tmp_path):
