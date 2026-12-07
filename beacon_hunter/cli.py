@@ -72,8 +72,6 @@ _BANNER = (
 )
 
 
-
-
 def _load_config(config_path):
     """Load config, converting invalid YAML into a clean CLI error."""
     try:
@@ -309,7 +307,7 @@ def main():
                 _rec(encoding="utf-8")
             except (OSError, ValueError):
                 pass
-    if getattr(sys.stderr, 'isatty', lambda: False)():
+    if getattr(sys.stderr, "isatty", lambda: False)():
         click.echo(_BANNER, err=True)
 
 

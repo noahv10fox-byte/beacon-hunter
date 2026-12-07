@@ -144,7 +144,12 @@ def test_analyze_dns_fail_on_none_never_fails(tmp_path):
     _make_dns_csv(csv_path)
     base = [sys.executable, "-m", "beacon_hunter.cli", "analyze-dns", csv_path, "--format", "csv"]
     assert subprocess.run(base, capture_output=True, text=True, encoding="utf-8").returncode == 1
-    assert subprocess.run(base + ["--fail-on", "none"], capture_output=True, text=True, encoding="utf-8").returncode == 0
+    assert (
+        subprocess.run(
+            base + ["--fail-on", "none"], capture_output=True, text=True, encoding="utf-8"
+        ).returncode
+        == 0
+    )
 
 
 def test_format_auto_inference():
