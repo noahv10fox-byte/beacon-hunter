@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 # datetime supports years 1..9999; these are the epoch bounds (seconds).
-_MIN_EPOCH = -62135596800.0   # 0001-01-01T00:00:00Z
-_MAX_EPOCH = 253402300799.0   # 9999-12-31T23:59:59Z
+_MIN_EPOCH = -62135596800.0  # 0001-01-01T00:00:00Z
+_MAX_EPOCH = 253402300799.0  # 9999-12-31T23:59:59Z
 
 
 @dataclass
@@ -106,8 +107,36 @@ def parse_ts(value: Any) -> Optional[datetime]:
     return None
 
 
+def canonical_host(value: Any) -> str:
+    """Canonicalize a host/IP so one peer never splits into two groups.
+
+    IPv6 forms such as ``2001:DB8::1`` and ``2001:db8:0:0::1`` are the same
+    peer; without canonicalization a single beacon becomes two weak findings.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    # Accept bracket notation with an optional port: [2001:db8::1]:443
+    if text.startswith("["):
+        end = text.find("]")
+        if end > 0:
+            text = text[1:end]
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError:
+        return text.lower()
+
+
 def normalize_events(events: List[Event]) -> List[Event]:
-    """Filter invalid events and sort by timestamp."""
-    clean = [e for e in events if e.ts is not None and e.src_ip and e.dst]
+    """Canonicalize hosts, filter invalid events and sort by timestamp."""
+    clean = []
+    for e in events:
+        if e.ts is None:
+            continue
+        e.src_ip = canonical_host(e.src_ip)
+        e.dst = canonical_host(e.dst)
+        if not e.src_ip or not e.dst:
+            continue
+        clean.append(e)
     clean.sort(key=lambda e: e.ts)
     return clean

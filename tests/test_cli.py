@@ -31,7 +31,9 @@ def test_analyze_table(tmp_path):
         text=True,
     )
     # Should find beacon and exit 1 (min_score default 70, beacon likely >= 70)
-    assert "Beacon Hunter" in result.stdout or "findings" in result.stdout.lower() or result.returncode in (0, 1)
+    assert (
+        "Beacon Hunter" in result.stdout or "findings" in result.stdout.lower() or result.returncode in (0, 1)
+    )
 
 
 def test_analyze_json_output(tmp_path):
@@ -39,7 +41,19 @@ def test_analyze_json_output(tmp_path):
     out_path = str(tmp_path / "out.json")
     _make_csv(csv_path)
     subprocess.run(
-        [sys.executable, "-m", "beacon_hunter.cli", "analyze", csv_path, "--format", "csv", "-f", "json", "-o", out_path],
+        [
+            sys.executable,
+            "-m",
+            "beacon_hunter.cli",
+            "analyze",
+            csv_path,
+            "--format",
+            "csv",
+            "-f",
+            "json",
+            "-o",
+            out_path,
+        ],
         capture_output=True,
         text=True,
     )
@@ -55,7 +69,17 @@ def test_baseline_command(tmp_path):
     baseline_path = str(tmp_path / "baseline.json")
     _make_csv(csv_path)
     subprocess.run(
-        [sys.executable, "-m", "beacon_hunter.cli", "baseline", csv_path, "--format", "csv", "-o", baseline_path],
+        [
+            sys.executable,
+            "-m",
+            "beacon_hunter.cli",
+            "baseline",
+            csv_path,
+            "--format",
+            "csv",
+            "-o",
+            baseline_path,
+        ],
         capture_output=True,
         text=True,
     )
@@ -72,9 +96,23 @@ def test_allow_flag_dampens_finding(tmp_path):
     _make_csv(csv_path)
     result = subprocess.run(
         [
-            sys.executable, "-m", "beacon_hunter.cli", "analyze", csv_path,
-            "--format", "csv", "--allow", "*.example.com", "--min-score", "0",
-            "--fail-on", "none", "-f", "json", "-o", out_path,
+            sys.executable,
+            "-m",
+            "beacon_hunter.cli",
+            "analyze",
+            csv_path,
+            "--format",
+            "csv",
+            "--allow",
+            "*.example.com",
+            "--min-score",
+            "0",
+            "--fail-on",
+            "none",
+            "-f",
+            "json",
+            "-o",
+            out_path,
         ],
         capture_output=True,
         text=True,
@@ -89,7 +127,9 @@ def _make_dns_csv(path):
     lines = ["timestamp,src_ip,dst,dst_port"]
     base_ts = 1733482800
     for i in range(20):
-        lines.append(f"{base_ts + i * 30},10.0.0.9,q{i:03d}abcdefghijklmnopqrstuvwxyz0123456789.evil-dns.example,53")
+        lines.append(
+            f"{base_ts + i * 30},10.0.0.9,q{i:03d}abcdefghijklmnopqrstuvwxyz0123456789.evil-dns.example,53"
+        )
     with open(path, "w") as f:
         f.write("\n".join(lines) + "\n")
 

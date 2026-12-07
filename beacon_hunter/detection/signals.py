@@ -53,6 +53,10 @@ class SignalSet:
 
 
 def _is_business_hours(ts: datetime, config: Config) -> bool:
+    # Timestamps are normalized to UTC; the window is evaluated in the
+    # configured local timezone, otherwise the signal measures UTC office hours.
+    if ts.tzinfo is not None and getattr(config, "tz", None) is not None:
+        ts = ts.astimezone(config.tz)
     wd = ts.weekday()
     if wd not in (config.business_days or []):
         return False
@@ -98,11 +102,15 @@ def compute_signals(
     else:
         dest_score = 70.0
         dest_evidence = "destination not in allowlist (unknown)"
-    ss.signals.append(Signal(name="destination_novelty", score=dest_score, weight=0.20, evidence=dest_evidence))
+    ss.signals.append(
+        Signal(name="destination_novelty", score=dest_score, weight=0.20, evidence=dest_evidence)
+    )
 
     # 3. IOC reputation
     if config.is_ioc(dst):
-        ss.signals.append(Signal(name="ioc_match", score=100.0, weight=0.10, evidence=f"{dst} matches internal IOC list"))
+        ss.signals.append(
+            Signal(name="ioc_match", score=100.0, weight=0.10, evidence=f"{dst} matches internal IOC list")
+        )
     else:
         ss.signals.append(Signal(name="ioc_match", score=0.0, weight=0.10, evidence="no IOC match"))
 
@@ -117,7 +125,17 @@ def compute_signals(
                 ua_novel = True
                 ua_evidence = f"novel user-agent(s): {novel_uas}"
         else:
-            common_kw = ["mozilla", "chrome", "safari", "firefox", "edge", "curl", "python", "go-http", "wget"]
+            common_kw = [
+                "mozilla",
+                "chrome",
+                "safari",
+                "firefox",
+                "edge",
+                "curl",
+                "python",
+                "go-http",
+                "wget",
+            ]
             novel_uas = [ua for ua in uas if not any(kw in ua.lower() for kw in common_kw)]
             if novel_uas:
                 ua_novel = True
@@ -146,7 +164,9 @@ def compute_signals(
             port_evidence = f"port {dst_port} is non-standard (>1024, not common)"
         else:
             port_evidence = f"port {dst_port} is common/standard"
-    ss.signals.append(Signal(name="unusual_port", score=60.0 if port_unusual else 0.0, weight=0.08, evidence=port_evidence))
+    ss.signals.append(
+        Signal(name="unusual_port", score=60.0 if port_unusual else 0.0, weight=0.08, evidence=port_evidence)
+    )
 
     # 6. Volume anomaly
     total_bytes = sum(e.bytes_sent + e.bytes_received for e in events)
@@ -187,7 +207,9 @@ def compute_signals(
                 interval_deviation = True
                 interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (ratio {ratio:.2f})"
             else:
-                interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (normal)"
+                interval_evidence = (
+                    f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (normal)"
+                )
     ss.signals.append(
         Signal(
             name="interval_deviation",
@@ -209,18 +231,30 @@ def compute_signals(
             if len(short) >= 3 and len(long_ones) >= 1:
                 burst = True
                 burst_evidence = f"burst pattern: {len(short)} short + {len(long_ones)} long intervals"
-    ss.signals.append(Signal(name="burst_pattern", score=50.0 if burst else 0.0, weight=0.05, evidence=burst_evidence))
+    ss.signals.append(
+        Signal(name="burst_pattern", score=50.0 if burst else 0.0, weight=0.05, evidence=burst_evidence)
+    )
 
     # 9. Small payload
     small_beacon = avg_bytes > 0 and avg_bytes < 500
-    small_evidence = f"small payload avg {avg_bytes:.0f} bytes/event (beacon-like)" if small_beacon else f"avg {avg_bytes:.0f} bytes/event"
-    ss.signals.append(Signal(name="small_payload", score=30.0 if small_beacon else 0.0, weight=0.05, evidence=small_evidence))
+    small_evidence = (
+        f"small payload avg {avg_bytes:.0f} bytes/event (beacon-like)"
+        if small_beacon
+        else f"avg {avg_bytes:.0f} bytes/event"
+    )
+    ss.signals.append(
+        Signal(
+            name="small_payload", score=30.0 if small_beacon else 0.0, weight=0.05, evidence=small_evidence
+        )
+    )
 
     # 10. Time-window signal: beacons operating only during business hours are stealthier
     bh_count = sum(1 for e in events if e.ts is not None and _is_business_hours(e.ts, config))
     bh_ratio = bh_count / len(events) if events else 0.0
     stealthy = 0.3 < bh_ratio < 0.85  # not all, not none -> suspiciously scoped
     tw_evidence = f"{bh_count}/{len(events)} events in business hours ({bh_ratio:.0%})"
-    ss.signals.append(Signal(name="time_window", score=40.0 if stealthy else 0.0, weight=0.05, evidence=tw_evidence))
+    ss.signals.append(
+        Signal(name="time_window", score=40.0 if stealthy else 0.0, weight=0.05, evidence=tw_evidence)
+    )
 
     return ss

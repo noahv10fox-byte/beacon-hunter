@@ -154,7 +154,11 @@ def score_finding(
         base = min(100.0, base + 12.0)
 
     # Boost: if many samples, more confidence
-    sample_boost = min(15.0, (periodicity.sample_count - config.min_samples) * 1.5) if periodicity.sample_count > config.min_samples else 0.0
+    sample_boost = (
+        min(15.0, (periodicity.sample_count - config.min_samples) * 1.5)
+        if periodicity.sample_count > config.min_samples
+        else 0.0
+    )
     base = min(100.0, base + sample_boost)
 
     # Penalty: if destination is allowlisted/known, reduce score

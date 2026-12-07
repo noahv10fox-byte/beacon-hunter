@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import List
 
@@ -39,6 +40,13 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                         f"{f.sample_count} samples, CV={f.periodicity.cv:.4f}, "
                         f"mean_interval={f.periodicity.mean_interval:.1f}s)"
                     )
+                },
+                # Stable per-flow fingerprint so GitHub code scanning can track
+                # the same finding across runs instead of reopening duplicates.
+                "partialFingerprints": {
+                    "beaconHunter/v1": hashlib.sha256(
+                        f"{f.src_ip}|{f.dst}|{f.dst_port}|{f.proto}".encode("utf-8", "replace")
+                    ).hexdigest()[:16]
                 },
                 "locations": [
                     {
@@ -81,7 +89,9 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                             {
                                 "id": "beacon-periodic-communication",
                                 "name": "PeriodicCommunication",
-                                "shortDescription": {"text": "Detects periodic beacon-like communication patterns."},
+                                "shortDescription": {
+                                    "text": "Detects periodic beacon-like communication patterns."
+                                },
                                 "fullDescription": {
                                     "text": "Flags destination communications with suspiciously regular intervals "
                                     "(including jittered beacons), novel destinations, unusual ports, IOC matches, "

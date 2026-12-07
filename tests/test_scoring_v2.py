@@ -62,7 +62,14 @@ def test_random_traffic_stays_low_and_low_confidence():
     for _ in range(60):
         ts += timedelta(seconds=rng.randint(5, 900))
         events.append(
-            Event(ts=ts, src_ip="10.0.0.8", dst="151.101.1.69", dst_port=443, bytes_sent=9000, bytes_received=120000)
+            Event(
+                ts=ts,
+                src_ip="10.0.0.8",
+                dst="151.101.1.69",
+                dst_port=443,
+                bytes_sent=9000,
+                bytes_received=120000,
+            )
         )
     f = _detect(events)
     assert f.score < 50, f.score

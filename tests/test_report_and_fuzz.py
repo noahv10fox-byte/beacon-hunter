@@ -22,7 +22,15 @@ ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
 def _finding():
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     events = [
-        Event(ts=base + timedelta(seconds=i * 60), src_ip="10.0.0.5", dst="evil-c2.example.com", dst_port=443, proto="tcp", bytes_sent=100, bytes_received=50)
+        Event(
+            ts=base + timedelta(seconds=i * 60),
+            src_ip="10.0.0.5",
+            dst="evil-c2.example.com",
+            dst_port=443,
+            proto="tcp",
+            bytes_sent=100,
+            bytes_received=50,
+        )
         for i in range(12)
     ]
     cfg = Config()
@@ -69,7 +77,18 @@ def test_ioc_file_sets_high_confidence(tmp_path):
     runner = CliRunner()
     res = runner.invoke(
         main,
-        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--ioc-file", str(ioc), "-f", "json", "-o", str(out)],
+        [
+            "analyze",
+            str(ROOT / "examples/sample_telemetry.csv"),
+            "--min-score",
+            "60",
+            "--ioc-file",
+            str(ioc),
+            "-f",
+            "json",
+            "-o",
+            str(out),
+        ],
     )
     assert res.exit_code in (0, 1)
     data = json.loads(out.read_text(encoding="utf-8"))
@@ -85,7 +104,7 @@ def test_fuzz_json_event_from_random_dicts():
         for k in rng.sample(keys, rng.randint(0, len(keys))):
             choice = rng.randint(0, 4)
             if choice == 0:
-                obj[k] = rng.randint(-10**9, 10**12)
+                obj[k] = rng.randint(-(10**9), 10**12)
             elif choice == 1:
                 obj[k] = rng.random() * 1e18
             elif choice == 2:
@@ -137,7 +156,15 @@ def test_top_limits_table_rows():
     runner = CliRunner()
     res = runner.invoke(
         main,
-        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), str(ROOT / "examples/sample_jitter.csv"), "--min-score", "50", "--top", "1"],
+        [
+            "analyze",
+            str(ROOT / "examples/sample_telemetry.csv"),
+            str(ROOT / "examples/sample_jitter.csv"),
+            "--min-score",
+            "50",
+            "--top",
+            "1",
+        ],
     )
     assert res.exit_code in (0, 1)
     # one table row plus at most one detail heading

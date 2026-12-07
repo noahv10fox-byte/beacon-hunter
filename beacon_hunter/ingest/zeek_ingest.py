@@ -24,7 +24,7 @@ def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event
                 continue
             if line.startswith("#separator"):
                 # Zeek may declare its field separator, e.g. "#separator \x09".
-                raw = line[len("#separator"):].strip()
+                raw = line[len("#separator") :].strip()
                 try:
                     sep = raw.encode("utf-8").decode("unicode_escape") or "\t"
                 except (UnicodeDecodeError, ValueError):

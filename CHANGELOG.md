@@ -22,6 +22,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - Periodicity metadata exposes interval min/max and a scheduler-grid hint
   (`grid=60s`) in JSON, SARIF and the console detail view.
 - `--format auto` infers CSV/JSON/Zeek from the file extension (`.gz` aware).
+- `--since`/`--until` analysis windows and `--dedupe` for overlapping logs.
+- `config-check` command: prints effective settings, rejects unknown keys and
+  out-of-range values (min_samples, jitter tolerance, business hours, timezone).
+- Code is formatted with `ruff format` and CI enforces it; `.gitattributes`
+  normalizes line endings; Dependabot tracks pip and Actions updates.
 - `--allow` on `analyze`/`analyze-dns` to allowlist destinations inline, and
   `--fail-on`/`--top` on `analyze-dns` for parity with `analyze`.
 - `selftest` gains a CSV ingest round-trip scenario, and the package metadata
@@ -30,6 +35,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   pre-commit hooks, issue/PR templates, and a packaging CI job.
 
 ### Changed
+- Business-hours signal now evaluates timestamps in a configurable timezone
+  (`timezone:` in config, `--tz` on the CLI, IANA name or fixed offset) instead
+  of implicitly using UTC. On Windows the `tzdata` package is installed so IANA
+  names resolve.
+- IPv4/IPv6 peers are canonicalized on ingest, so `2001:DB8::1` and
+  `2001:db8:0:0::1` are one peer instead of two weak findings.
 - Scoring excludes signals it could not evaluate (no baseline, no user-agent
   data) via an `applicable` flag, so missing context no longer dilutes a strong
   detection. A clean periodic beacon now reaches high confidence without a
@@ -53,6 +64,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - DNS JSON output is sanitized and never emits `NaN`/`Infinity` (invalid JSON).
 - Baseline files with hostile/corrupt values (strings where numbers/lists are
   expected, `NaN`, bad timestamps) load safely.
+- Empty or unreadable input now exits with code 3 instead of 0, so a broken log
+  export cannot pass CI silently (`--allow-empty` restores the old behaviour).
+- SARIF results carry `partialFingerprints`, letting GitHub code scanning track
+  the same flow across runs instead of reopening duplicate alerts.
 - Ports outside 0-65535 are discarded instead of being treated as unusual ports.
 - ISO-8601 timestamp parsing uses the C `fromisoformat` fast path first
   (measured ~3.8x faster than the previous strptime loop), and JSON ingest

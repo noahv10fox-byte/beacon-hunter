@@ -20,7 +20,16 @@ from beacon_hunter.reporting.sarif import write_sarif
 def _finding():
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     events = [
-        Event(ts=base + timedelta(seconds=i * 60), src_ip="10.0.0.5", dst="evil-c2.example.com", dst_port=443, proto="tcp", bytes_sent=120, bytes_received=80, user_agent="python-requests/2.31")
+        Event(
+            ts=base + timedelta(seconds=i * 60),
+            src_ip="10.0.0.5",
+            dst="evil-c2.example.com",
+            dst_port=443,
+            proto="tcp",
+            bytes_sent=120,
+            bytes_received=80,
+            user_agent="python-requests/2.31",
+        )
         for i in range(12)
     ]
     config = Config()

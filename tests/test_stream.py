@@ -13,7 +13,7 @@ def test_partial_line_is_buffered_until_complete(tmp_path):
     assert tailer.read_new() == ['{"a": 1}']
 
     with path.open("a", encoding="utf-8") as fh:
-        fh.write('2}\n')
+        fh.write("2}\n")
     assert tailer.read_new() == ['{"b": 2}']
 
 

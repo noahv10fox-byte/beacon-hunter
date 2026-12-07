@@ -10,9 +10,31 @@ def test_build_baseline():
     base = datetime(2026, 12, 6, 10, 0, 0, tzinfo=timezone.utc)
     events = []
     for i in range(10):
-        events.append(Event(ts=base + timedelta(seconds=i * 60), src_ip="10.0.0.1", dst="evil.com", dst_port=443, proto="tcp", bytes_sent=100, bytes_received=50, user_agent="python-requests"))
+        events.append(
+            Event(
+                ts=base + timedelta(seconds=i * 60),
+                src_ip="10.0.0.1",
+                dst="evil.com",
+                dst_port=443,
+                proto="tcp",
+                bytes_sent=100,
+                bytes_received=50,
+                user_agent="python-requests",
+            )
+        )
     for i in range(5):
-        events.append(Event(ts=base + timedelta(seconds=i * 300), src_ip="10.0.0.1", dst="www.google.com", dst_port=443, proto="tcp", bytes_sent=5000, bytes_received=20000, user_agent="Mozilla/5.0"))
+        events.append(
+            Event(
+                ts=base + timedelta(seconds=i * 300),
+                src_ip="10.0.0.1",
+                dst="www.google.com",
+                dst_port=443,
+                proto="tcp",
+                bytes_sent=5000,
+                bytes_received=20000,
+                user_agent="Mozilla/5.0",
+            )
+        )
     b = build_baseline(events, window_days=7)
     assert "evil.com" in b.known_destinations
     assert "www.google.com" in b.known_destinations
@@ -23,7 +45,17 @@ def test_build_baseline():
 
 def test_baseline_save_load(tmp_path):
     base = datetime(2026, 12, 6, 10, 0, 0, tzinfo=timezone.utc)
-    events = [Event(ts=base, src_ip="10.0.0.1", dst="evil.com", dst_port=443, proto="tcp", bytes_sent=100, user_agent="ua")]
+    events = [
+        Event(
+            ts=base,
+            src_ip="10.0.0.1",
+            dst="evil.com",
+            dst_port=443,
+            proto="tcp",
+            bytes_sent=100,
+            user_agent="ua",
+        )
+    ]
     b = build_baseline(events, window_days=7)
     path = str(tmp_path / "baseline.json")
     b.save(path)

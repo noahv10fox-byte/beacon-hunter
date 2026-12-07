@@ -45,13 +45,13 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
   <td>{_esc(f.finding_id)}</td>
   <td>{_esc(f.src_ip)}</td>
   <td>{_esc(f.dst)}</td>
-  <td>{_esc(f.dst_port if f.dst_port is not None else '-')}</td>
-  <td class="score">{_esc(f'{f.score:.1f}')}</td>
+  <td>{_esc(f.dst_port if f.dst_port is not None else "-")}</td>
+  <td class="score">{_esc(f"{f.score:.1f}")}</td>
   <td>{_esc(f.grade)}</td>
   <td>{_esc(f.sample_count)}</td>
-  <td>{_esc(f'{f.periodicity.mean_interval:.1f}s')}</td>
-  <td>{_esc(f'{f.periodicity.cv:.4f}')}</td>
-  <td>{_esc(f'{f.periodicity.jitter_ratio:.2f}')}</td>
+  <td>{_esc(f"{f.periodicity.mean_interval:.1f}s")}</td>
+  <td>{_esc(f"{f.periodicity.cv:.4f}")}</td>
+  <td>{_esc(f"{f.periodicity.jitter_ratio:.2f}")}</td>
   <td><ul>{sigs}</ul><div class="muted">ATT&amp;CK: {_esc(mitre)}</div></td>
 </tr>"""
         )
@@ -88,11 +88,11 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
 <div class="grid">
   <div class="card">
     <h2>Top destinations</h2>
-    <ul>{top_dst_html or '<li>none</li>'}</ul>
+    <ul>{top_dst_html or "<li>none</li>"}</ul>
   </div>
   <div class="card">
     <h2>Timeline (first seen)</h2>
-    <ul>{timeline_html or '<li>none</li>'}</ul>
+    <ul>{timeline_html or "<li>none</li>"}</ul>
   </div>
 </div>
 
@@ -105,7 +105,7 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
 </tr>
 </thead>
 <tbody>
-{''.join(rows) if rows else '<tr><td colspan="11">No findings</td></tr>'}
+{"".join(rows) if rows else '<tr><td colspan="11">No findings</td></tr>'}
 </tbody>
 </table>
 

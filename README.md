@@ -24,7 +24,9 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **DNS beaconing module**: detects periodic DNS queries plus DGA-like indicators (long/high-entropy subdomains, many unique subdomains under a base domain).
 - **Output**: rich table, JSON, SARIF 2.1.0, CSV (formula-injection safe for spreadsheets/SOC), a self-contained HTML dashboard (timeline, top destinations, drill-down per finding), and Markdown for PR comments/tickets.
 - **Streaming / incremental mode**: follow a growing log file (`analyze-stream`) with a rolling window and real-time alerts.
-- **CI-friendly**: `--min-score` and `--fail-on {none,low,medium,high}` exit non-zero for automated gating by score and confidence.
+- **CI-friendly**: `--min-score` and `--fail-on {none,low,medium,high}` exit non-zero for automated gating by score and confidence; exit code `3` means "no events parsed" so broken exports never pass silently.
+- **Analysis windows**: `--since`/`--until` bound the events analyzed, `--tz` selects the timezone used for business hours, and `--dedupe` drops duplicate rows from overlapping logs.
+- **Config validation**: `config-check` prints effective settings and fails on unknown keys or out-of-range values.
 
 ## Install
 
@@ -68,6 +70,12 @@ beacon-hunter analyze ./logs/proxy.csv --min-score 70 --fail-on high
 
 # Suppress a known-good destination without editing the config
 beacon-hunter analyze ./logs/proxy.csv --allow "*.microsoft.com" --allow 10.0.0.0/8
+
+# Analyze a window only, in your local office hours, ignoring duplicate rows
+beacon-hunter analyze ./logs/*.csv --format auto   --since 2026-12-01T00:00:00Z --until 2026-12-02T00:00:00Z   --tz Europe/Madrid --dedupe
+
+# Validate a config before a hunt (unknown keys and bad values fail loudly)
+beacon-hunter config-check --config ./beacon-hunter.yaml
 
 # Tune detection from the CLI
 beacon-hunter analyze ./logs/proxy.csv --min-samples 8 --cv-threshold 0.15
@@ -125,6 +133,7 @@ Scores are heuristics: they rank investigation candidates, they are not proof.
 | `0` | Analysis completed and no finding met the gate (`--min-score` + `--fail-on`), or `--fail-on none` was used. |
 | `1` | At least one finding met the gate (useful for CI/SOC automation). |
 | `2` | Usage error (Click), e.g. a path that does not exist. |
+| `3` | No valid events were parsed (broken export, wrong format). Use `--allow-empty` to treat this as success. |
 
 Importantly, `--fail-on none` reports findings but always exits `0`, and
 `--min-score` also filters what is written to reports.
@@ -154,6 +163,10 @@ periodicity_cv_threshold: 0.20
 jitter_tolerance: 0.20        # +/-20% interval jitter still counts as periodic
 jitter_min_ratio: 0.70        # at least 70% of intervals within tolerance
 volume_anomaly_ratio: 3.0
+
+# Timestamps are stored in UTC; this timezone defines "business hours".
+# IANA name (needs tzdata on Windows, installed automatically), offset, or UTC.
+timezone: "Europe/Madrid"
 
 # Business-hours window for the time-window signal (local hour)
 business_hours_start: 8
@@ -185,7 +198,7 @@ stream_window_seconds: 3600
 ```text
 beacon-hunter/
   beacon_hunter/
-    cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report / selftest
+    cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report / selftest / config-check
     config.py              # incl. CIDR-aware allowlist/IOC matching
     mitre.py               # heuristic ATT&CK mapping (never changes scores)
     ingest/                # csv, json/jsonl, zeek

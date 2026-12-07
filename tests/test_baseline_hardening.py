@@ -56,8 +56,14 @@ def test_signals_survive_saved_and_reloaded_baseline(tmp_path):
     b.save(str(path))
     loaded = Baseline.load(str(path))
     periodicity = PeriodicityResult(
-        sample_count=6, mean_interval=60.0, std_interval=1.0, cv=0.02,
-        dominant_period=60.0, jitter_ratio=0.9, is_periodic=True, is_jittered=False,
+        sample_count=6,
+        mean_interval=60.0,
+        std_interval=1.0,
+        cv=0.02,
+        dominant_period=60.0,
+        jitter_ratio=0.9,
+        is_periodic=True,
+        is_jittered=False,
     )
     ss = compute_signals(events, periodicity, Config(), loaded)
     assert {s.name for s in ss.signals} >= {"periodicity", "destination_novelty"}

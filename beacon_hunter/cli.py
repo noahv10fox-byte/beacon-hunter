@@ -7,6 +7,7 @@ import io
 import json
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -17,12 +18,12 @@ from rich.table import Table
 
 from beacon_hunter import __version__
 from beacon_hunter.baseline.baseline import Baseline, build_baseline
-from beacon_hunter.config import Config
+from beacon_hunter.config import Config, resolve_timezone
 from beacon_hunter.detection.dns_beacon import analyze_dns_events
 from beacon_hunter.detection.periodicity import analyze_periodicity
 from beacon_hunter.detection.scoring import Finding, score_finding
 from beacon_hunter.detection.signals import compute_signals
-from beacon_hunter.ingest.base import Event, normalize_events
+from beacon_hunter.ingest.base import Event, normalize_events, parse_ts
 from beacon_hunter.ingest.csv_ingest import COLUMN_ALIASES, _find_col, event_from_row, parse_csv, to_port
 from beacon_hunter.ingest.json_ingest import parse_json
 from beacon_hunter.ingest.zeek_ingest import parse_zeek, parse_zeek_dns
@@ -79,6 +80,29 @@ def _infer_format(path: str) -> str:
     if name.endswith((".json", ".jsonl", ".ndjson")):
         return "json"
     return "csv"
+
+
+def _parse_bound(value: Optional[str], label: str):
+    """Parse a --since/--until bound, failing with a clean CLI error."""
+    if value is None:
+        return None
+    dt = parse_ts(value)
+    if dt is None:
+        raise click.BadParameter(f"could not parse {label}={value!r} as a timestamp")
+    return dt
+
+
+def _dedupe_events(events: List[Event]) -> List[Event]:
+    """Drop exact duplicate telemetry rows (common with overlapping log files)."""
+    seen = set()
+    unique: List[Event] = []
+    for e in events:
+        key = (e.ts_epoch, e.src_ip, e.dst, e.dst_port, e.proto)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(e)
+    return unique
 
 
 def _load_events(path: str, fmt: str, dns: bool = False) -> List[Event]:
@@ -176,7 +200,9 @@ def _analyze_groups(events: List[Event], config: Config, baseline: Optional[Base
     return findings
 
 
-def _write_report(findings: List[Finding], fmt: str, output: Optional[str], min_score: int, limit: Optional[int] = None) -> None:
+def _write_report(
+    findings: List[Finding], fmt: str, output: Optional[str], min_score: int, limit: Optional[int] = None
+) -> None:
     if fmt == "json":
         out_path = output or "findings.json"
         write_json(findings, out_path, min_score=min_score)
@@ -210,22 +236,84 @@ def main():
 
 @main.command()
 @click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv", help="Input format (auto = infer from extension)")
-@click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Baseline JSON file")
-@click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Config file")
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["auto", "csv", "json", "zeek"]),
+    default="csv",
+    help="Input format (auto = infer from extension)",
+)
+@click.option(
+    "--baseline",
+    "baseline_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="Baseline JSON file",
+)
+@click.option(
+    "--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Config file"
+)
 @click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
 @click.option("--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)")
 @click.option("--min-samples", type=int, default=None, help="Minimum events per group")
 @click.option("--cv-threshold", type=float, default=None, help="CV threshold for strict periodicity")
 @click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
-@click.option("--ioc-file", "ioc_files", multiple=True, type=click.Path(exists=True, dir_okay=False), help="Load IOCs from file(s), one per line")
-@click.option("--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)")
-@click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]), default="table")
+@click.option(
+    "--ioc-file",
+    "ioc_files",
+    multiple=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Load IOCs from file(s), one per line",
+)
+@click.option(
+    "--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)"
+)
+@click.option(
+    "-f",
+    "--output-format",
+    type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]),
+    default="table",
+)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
-@click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
-              help="Exit non-zero only for findings at/above this confidence (none = never fail)")
+@click.option(
+    "--fail-on",
+    type=click.Choice(["none", "low", "medium", "high"]),
+    default="low",
+    help="Exit non-zero only for findings at/above this confidence (none = never fail)",
+)
 @click.option("--top", type=int, default=None, help="Show only the top N findings in table output")
-def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance, min_samples, cv_threshold, ioc_list, ioc_files, allow_list, output_format, output, fail_on, top):
+@click.option(
+    "--tz",
+    "tz_name",
+    default=None,
+    help="IANA timezone or offset for business-hours (e.g. Europe/Madrid, +02:00)",
+)
+@click.option("--since", default=None, help="Only analyze events at/after this timestamp")
+@click.option("--until", default=None, help="Only analyze events at/before this timestamp")
+@click.option("--dedupe", is_flag=True, help="Drop identical duplicate events (overlapping logs)")
+@click.option("--allow-empty", is_flag=True, help="Exit 0 instead of 3 when no events are parsed")
+def analyze(
+    paths,
+    fmt,
+    baseline_path,
+    config_path,
+    min_score,
+    jitter_tolerance,
+    min_samples,
+    cv_threshold,
+    ioc_list,
+    ioc_files,
+    allow_list,
+    output_format,
+    output,
+    fail_on,
+    top,
+    tz_name,
+    since,
+    until,
+    dedupe,
+    allow_empty,
+):
     """Analyze telemetry for beaconing patterns (batch)."""
     config = _load_config(config_path)
     if min_score is not None:
@@ -242,11 +330,25 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
         config.ioc_domains.extend(_load_ioc_file(ioc_path))
     if allow_list:
         config.allowlist.extend(list(allow_list))
+    if tz_name:
+        config.timezone = tz_name
+        config.tz = resolve_timezone(tz_name)
+
+    since_dt = _parse_bound(since, "--since")
+    until_dt = _parse_bound(until, "--until")
 
     events = normalize_events([e for p in paths for e in _load_events(p, fmt)])
+    if dedupe:
+        events = _dedupe_events(events)
+    if since_dt is not None or until_dt is not None:
+        events = [
+            e
+            for e in events
+            if (since_dt is None or e.ts >= since_dt) and (until_dt is None or e.ts <= until_dt)
+        ]
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
-        sys.exit(0)
+        sys.exit(0 if allow_empty else 3)
 
     baseline = _load_baseline(baseline_path) if baseline_path else None
     findings = _analyze_groups(events, config, baseline)
@@ -255,14 +357,17 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
         actionable = []
     else:
         actionable = [
-            f for f in findings
+            f
+            for f in findings
             if f.score >= config.min_score and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
         ]
 
     _write_report(findings, output_format, output, config.min_score, top)
 
     if actionable:
-        console.print(f"\n[red][!] {len(actionable)} finding(s) at or above threshold {config.min_score}[/red]")
+        console.print(
+            f"\n[red][!] {len(actionable)} finding(s) at or above threshold {config.min_score}[/red]"
+        )
         sys.exit(1)
     sys.exit(0)
 
@@ -271,13 +376,22 @@ def analyze(paths, fmt, baseline_path, config_path, min_score, jitter_tolerance,
 @click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
-@click.option("--min-score", type=int, default=None, help="Minimum score to report (default: config min_score)")
-@click.option("--fail-on", type=click.Choice(["none", "low", "medium", "high"]), default="low",
-              help="Exit non-zero only for findings at/above this confidence (none = never fail)")
+@click.option(
+    "--min-score", type=int, default=None, help="Minimum score to report (default: config min_score)"
+)
+@click.option(
+    "--fail-on",
+    type=click.Choice(["none", "low", "medium", "high"]),
+    default="low",
+    help="Exit non-zero only for findings at/above this confidence (none = never fail)",
+)
 @click.option("--top", type=int, default=None, help="Show only the top N findings in table output")
-@click.option("--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)")
+@click.option(
+    "--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)"
+)
+@click.option("--allow-empty", is_flag=True, help="Exit 0 instead of 3 when no events are parsed")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
-def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, output):
+def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, output):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""
     config = _load_config(config_path)
     if allow_list:
@@ -287,7 +401,7 @@ def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, ou
     events = normalize_events([e for p in paths for e in _load_events(p, fmt, dns=True)])
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
-        sys.exit(0)
+        sys.exit(0 if allow_empty else 3)
 
     findings = analyze_dns_events(events, config)
     filtered = [f for f in findings if f.score >= min_score]
@@ -379,14 +493,18 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
                         for i, line in enumerate(new_lines):
                             if line.strip():
                                 header_line = line
-                                data_lines = new_lines[i + 1:]
+                                data_lines = new_lines[i + 1 :]
                                 break
                         else:
                             data_lines = []
                     else:
-                        data_lines = [ln for ln in new_lines if ln.strip() and ln.strip() != header_line.strip()]
+                        data_lines = [
+                            ln for ln in new_lines if ln.strip() and ln.strip() != header_line.strip()
+                        ]
                     if header_line and data_lines:
-                        buffer.extend(normalize_events(_parse_events_from_lines([header_line] + data_lines, "csv")))
+                        buffer.extend(
+                            normalize_events(_parse_events_from_lines([header_line] + data_lines, "csv"))
+                        )
                 elif fmt == "json":
                     buffer.extend(normalize_events(_parse_events_from_lines(new_lines, "json")))
                 elif fmt == "zeek":
@@ -394,7 +512,9 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
                         if line.startswith("#fields"):
                             header_line = line
                     if header_line:
-                        data = [header_line] + [ln for ln in new_lines if not ln.startswith("#") and ln.strip()]
+                        data = [header_line] + [
+                            ln for ln in new_lines if not ln.startswith("#") and ln.strip()
+                        ]
                         buffer.extend(normalize_events(_parse_events_from_lines(data, "zeek")))
 
             if buffer:
@@ -422,6 +542,92 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
         console.print("\n[yellow]Stream stopped.[/yellow]")
 
 
+@main.command("config-check")
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="Config file to validate",
+)
+def config_check(config_path):
+    """Validate the configuration, show effective values, flag unknown keys."""
+    path = config_path
+    if path is None:
+        for candidate in ("beacon-hunter.yaml", "beacon_hunter.yaml", ".beacon-hunter.yaml"):
+            if Path(candidate).exists():
+                path = candidate
+                break
+
+    data = {}
+    if path:
+        import yaml
+
+        try:
+            data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        except Exception as exc:
+            raise click.ClickException(f"Invalid YAML in {path}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise click.ClickException(f"{path}: top-level value must be a mapping")
+
+    cfg = _load_config(path)
+    keys = [
+        "min_score",
+        "min_samples",
+        "periodicity_cv_threshold",
+        "jitter_tolerance",
+        "jitter_min_ratio",
+        "volume_anomaly_ratio",
+        "timezone",
+        "business_hours_start",
+        "business_hours_end",
+        "business_days",
+        "dns_long_subdomain_len",
+        "dns_entropy_threshold",
+        "dns_min_unique_subdomains",
+        "stream_poll_seconds",
+        "stream_window_seconds",
+    ]
+    table = Table(title=f"Effective configuration ({path or 'defaults'})")
+    table.add_column("Key")
+    table.add_column("Value", style="cyan")
+    for key in keys:
+        table.add_row(key, str(getattr(cfg, key)))
+    table.add_row("allowlist", ", ".join(cfg.allowlist) or "(empty)")
+    table.add_row("ioc_domains", ", ".join(cfg.ioc_domains) or "(empty)")
+    console.print(table)
+
+    problems = []
+    if cfg.min_samples < 2:
+        problems.append("min_samples must be >= 2")
+    if not 0 <= cfg.business_hours_start <= 23 or not 0 <= cfg.business_hours_end <= 24:
+        problems.append("business hours must be within 0-24")
+    if cfg.periodicity_cv_threshold <= 0:
+        problems.append("periodicity_cv_threshold must be > 0")
+    if not 0 <= cfg.jitter_tolerance < 1:
+        problems.append("jitter_tolerance must be in [0, 1)")
+    if (
+        cfg.timezone.upper() not in {"UTC", "Z", "GMT"}
+        and cfg.tz is not None
+        and cfg.tz.utcoffset(None) == timedelta(0)
+    ):
+        problems.append(f"timezone {cfg.timezone!r} could not be resolved; falling back to UTC")
+    unknown = sorted(k for k in data if k not in Config.__dataclass_fields__)
+
+    for problem in problems:
+        console.print(f"[red]error: {escape(problem)}[/red]")
+    if unknown:
+        console.print(
+            "[yellow]warning: unknown key(s) ignored: "
+            + ", ".join(escape(str(k)) for k in unknown)
+            + "[/yellow]"
+        )
+    if problems or unknown:
+        sys.exit(1)
+    console.print("[green]Configuration is valid.[/green]")
+    sys.exit(0)
+
+
 @main.command()
 @click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv")
@@ -432,7 +638,7 @@ def baseline(paths, fmt, output, window_days):
     events = normalize_events([e for p in paths for e in _load_events(p, fmt)])
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
-        sys.exit(0)
+        sys.exit(3)
     b = build_baseline(events, window_days=window_days)
     b.save(output)
     console.print(f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]")
@@ -462,7 +668,12 @@ def selftest():
 
 @main.command("report")
 @click.argument("input", type=click.Path(exists=True, dir_okay=False))
-@click.option("-f", "--output-format", type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]), default="html")
+@click.option(
+    "-f",
+    "--output-format",
+    type=click.Choice(["table", "json", "sarif", "html", "markdown", "csv"]),
+    default="html",
+)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 @click.option("--min-score", type=int, default=0)
 def report_cmd(input, output_format, output, min_score):
@@ -485,7 +696,9 @@ def report_cmd(input, output_format, output, min_score):
     elif isinstance(data, list):
         items = data
     else:
-        raise click.ClickException("Not a Beacon Hunter findings file (expected a list or {'findings': [...]}).")
+        raise click.ClickException(
+            "Not a Beacon Hunter findings file (expected a list or {'findings': [...]})."
+        )
     findings = [Finding.from_dict(x) for x in items if isinstance(x, dict)]
     _write_report(findings, output_format, output, min_score)
 

@@ -3,14 +3,39 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 from dataclasses import dataclass, field
+from datetime import timedelta, timezone, tzinfo
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 
 try:
     import yaml
 except ImportError:  # pragma: no cover
     yaml = None
+
+
+def resolve_timezone(name: str) -> tzinfo:
+    """Resolve an IANA name or fixed offset into a tzinfo (UTC on failure).
+
+    ``zoneinfo`` needs the system tz database; on Windows we ship ``tzdata``.
+    A fixed offset like ``+02:00`` works everywhere and never raises.
+    """
+    candidate = (name or "").strip()
+    if not candidate or candidate.upper() in {"UTC", "Z", "GMT"}:
+        return timezone.utc
+    try:  # pragma: no cover - depends on the platform tz database
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(candidate)
+    except Exception:
+        pass
+    match = re.fullmatch(r"([+-])(\d{1,2})(?::?(\d{2}))?", candidate)
+    if match:
+        sign, hours, minutes = match.groups()
+        delta = timedelta(hours=int(hours), minutes=int(minutes or 0))
+        return timezone(-delta if sign == "-" else delta)
+    return timezone.utc
 
 
 @dataclass
@@ -31,18 +56,26 @@ class Config:
     # Detection tuning
     min_samples: int = 5
     periodicity_cv_threshold: float = 0.20  # CV below this = strongly periodic
-    jitter_tolerance: float = 0.20          # +/-20% interval jitter still counts as periodic
-    jitter_min_ratio: float = 0.7            # at least 70% of intervals within tolerance
-    volume_anomaly_ratio: float = 3.0        # ratio vs baseline to flag volume anomaly
+    jitter_tolerance: float = 0.20  # +/-20% interval jitter still counts as periodic
+    jitter_min_ratio: float = 0.7  # at least 70% of intervals within tolerance
+    volume_anomaly_ratio: float = 3.0  # ratio vs baseline to flag volume anomaly
 
     # Port context
     unusual_ports: List[int] = field(default_factory=lambda: [4444, 1337, 8080, 8443, 9001, 9090, 3389, 5900])
-    common_ports: List[int] = field(default_factory=lambda: [80, 443, 53, 22, 25, 587, 993, 995, 123, 389, 636, 445, 139])
+    common_ports: List[int] = field(
+        default_factory=lambda: [80, 443, 53, 22, 25, 587, 993, 995, 123, 389, 636, 445, 139]
+    )
 
-    # Business-hours window (local time hours) used for time-window signal
+    # Business-hours window used for the time-window signal. Timestamps are
+    # stored in UTC; this timezone decides what "local hours" means.
+    # Accepts an IANA name (Europe/Madrid), a fixed offset (+02:00), or UTC.
+    timezone: str = "UTC"
     business_hours_start: int = 8
     business_hours_end: int = 18
     business_days: List[int] = field(default_factory=lambda: [0, 1, 2, 3, 4])  # Mon-Fri (0=Mon)
+
+    # Resolved tzinfo for `timezone` (not a config key).
+    tz: Any = field(default=None, repr=False, compare=False)
 
     # DNS beaconing
     dns_long_subdomain_len: int = 30
@@ -58,15 +91,24 @@ class Config:
 
     def __post_init__(self) -> None:
         """Coerce obviously-wrong scalar types from YAML (e.g. quoted numbers)."""
+        self.tz = resolve_timezone(self.timezone if isinstance(self.timezone, str) else "UTC")
         int_fields = (
-            "min_score", "baseline_window_days", "min_samples",
-            "business_hours_start", "business_hours_end",
-            "dns_long_subdomain_len", "dns_min_unique_subdomains",
+            "min_score",
+            "baseline_window_days",
+            "min_samples",
+            "business_hours_start",
+            "business_hours_end",
+            "dns_long_subdomain_len",
+            "dns_min_unique_subdomains",
             "stream_window_seconds",
         )
         float_fields = (
-            "periodicity_cv_threshold", "jitter_tolerance", "jitter_min_ratio",
-            "volume_anomaly_ratio", "dns_entropy_threshold", "stream_poll_seconds",
+            "periodicity_cv_threshold",
+            "jitter_tolerance",
+            "jitter_min_ratio",
+            "volume_anomaly_ratio",
+            "dns_entropy_threshold",
+            "stream_poll_seconds",
         )
         for name in int_fields:
             val = getattr(self, name)

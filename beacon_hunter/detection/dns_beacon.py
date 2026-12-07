@@ -93,22 +93,48 @@ def analyze_dns_events(events: List[Event], config: Config) -> List[DnsFinding]:
             signals: List[Dict] = []
             score = 0.0
             if periodicity.is_any_periodic:
-                signals.append({"name": "periodic_dns", "score": 40, "evidence": f"CV={periodicity.cv:.3f}, jitter_ratio={periodicity.jitter_ratio:.2f}"})
+                signals.append(
+                    {
+                        "name": "periodic_dns",
+                        "score": 40,
+                        "evidence": f"CV={periodicity.cv:.3f}, jitter_ratio={periodicity.jitter_ratio:.2f}",
+                    }
+                )
                 score += 40
             if avg_len >= config.dns_long_subdomain_len:
-                signals.append({"name": "long_subdomain", "score": 25, "evidence": f"avg subdomain len {avg_len:.1f} >= {config.dns_long_subdomain_len}"})
+                signals.append(
+                    {
+                        "name": "long_subdomain",
+                        "score": 25,
+                        "evidence": f"avg subdomain len {avg_len:.1f} >= {config.dns_long_subdomain_len}",
+                    }
+                )
                 score += 25
             if max_ent >= config.dns_entropy_threshold:
-                signals.append({"name": "high_entropy", "score": 20, "evidence": f"max entropy {max_ent:.2f} >= {config.dns_entropy_threshold}"})
+                signals.append(
+                    {
+                        "name": "high_entropy",
+                        "score": 20,
+                        "evidence": f"max entropy {max_ent:.2f} >= {config.dns_entropy_threshold}",
+                    }
+                )
                 score += 20
             if unique_subs >= config.dns_min_unique_subdomains:
-                signals.append({"name": "many_unique_subdomains", "score": 25, "evidence": f"{unique_subs} unique subdomains >= {config.dns_min_unique_subdomains}"})
+                signals.append(
+                    {
+                        "name": "many_unique_subdomains",
+                        "score": 25,
+                        "evidence": f"{unique_subs} unique subdomains >= {config.dns_min_unique_subdomains}",
+                    }
+                )
                 score += 25
             if len(evs) >= config.min_samples * 2:
                 signals.append({"name": "high_query_volume", "score": 10, "evidence": f"{len(evs)} queries"})
                 score += 10
             if config.is_ioc(base):
-                signals.append({"name": "ioc_match", "score": 30, "evidence": f"{base} matches internal IOC list"})
+                signals.append(
+                    {"name": "ioc_match", "score": 30, "evidence": f"{base} matches internal IOC list"}
+                )
                 score += 30
 
             score = min(100.0, score)
@@ -118,7 +144,11 @@ def analyze_dns_events(events: List[Event], config: Config) -> List[DnsFinding]:
 
             # Confidence combines score, periodicity, DGA signals, and IOC
             has_periodic = periodicity.is_any_periodic
-            has_dga = avg_len >= config.dns_long_subdomain_len or max_ent >= config.dns_entropy_threshold or unique_subs >= config.dns_min_unique_subdomains
+            has_dga = (
+                avg_len >= config.dns_long_subdomain_len
+                or max_ent >= config.dns_entropy_threshold
+                or unique_subs >= config.dns_min_unique_subdomains
+            )
             has_ioc = config.is_ioc(base)
             if (has_ioc and has_periodic) or (has_periodic and has_dga and score >= 80):
                 confidence = "high"

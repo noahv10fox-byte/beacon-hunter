@@ -50,9 +50,19 @@ def test_grid_and_range_are_serialized():
 
     r = analyze_periodicity(_events(60))
     f = Finding(
-        finding_id="BH-0001", src_ip="10.0.0.5", dst="d.example", dst_port=443, proto="tcp",
-        score=80.0, grade=_grade(80.0), confidence="high", sample_count=20,
-        first_seen=BASE, last_seen=BASE, periodicity=r, signals=SignalSet(),
+        finding_id="BH-0001",
+        src_ip="10.0.0.5",
+        dst="d.example",
+        dst_port=443,
+        proto="tcp",
+        score=80.0,
+        grade=_grade(80.0),
+        confidence="high",
+        sample_count=20,
+        first_seen=BASE,
+        last_seen=BASE,
+        periodicity=r,
+        signals=SignalSet(),
     )
     d = f.to_dict()
     assert d["periodicity"]["interval_grid"] == 60.0

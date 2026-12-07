@@ -36,8 +36,7 @@ def test_csv_keeps_rows_with_float_and_blank_numbers(tmp_path):
 def test_csv_missing_timestamp_does_not_crash(tmp_path):
     p = tmp_path / "no_ts.csv"
     p.write_text(
-        "timestamp,src_ip,dst,dst_port\n"
-        ",10.0.0.1,evil.com,443\n",
+        "timestamp,src_ip,dst,dst_port\n,10.0.0.1,evil.com,443\n",
         encoding="utf-8",
     )
     events = parse_csv(str(p))

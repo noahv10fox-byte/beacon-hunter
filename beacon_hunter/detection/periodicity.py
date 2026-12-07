@@ -20,9 +20,9 @@ class PeriodicityResult:
     min_interval: float = 0.0
     max_interval: float = 0.0
     dominant_period: Optional[float] = None
-    jitter_ratio: float = 0.0   # fraction of intervals within tolerance of mean
-    is_periodic: bool = False   # strict (low CV)
-    is_jittered: bool = False   # periodic within jitter tolerance
+    jitter_ratio: float = 0.0  # fraction of intervals within tolerance of mean
+    is_periodic: bool = False  # strict (low CV)
+    is_jittered: bool = False  # periodic within jitter tolerance
     autocorr_peak: float = 0.0  # best autocorrelation value
     # Nearest "scheduler grid" the mean interval lands on (60, 300, 3600, ...),
     # when the fit is within 2%. A hint for triage, not a scoring input.
@@ -49,8 +49,29 @@ class PeriodicityResult:
 
 #: Common beacon scheduler periods, from seconds to a day.
 GRID_CANDIDATES = (
-    5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800,
-    3600, 5400, 7200, 10800, 14400, 21600, 43200, 86400,
+    5,
+    10,
+    15,
+    20,
+    30,
+    45,
+    60,
+    90,
+    120,
+    180,
+    300,
+    600,
+    900,
+    1200,
+    1800,
+    3600,
+    5400,
+    7200,
+    10800,
+    14400,
+    21600,
+    43200,
+    86400,
 )
 
 
@@ -105,7 +126,7 @@ def analyze_periodicity(
         best = 0.0
         for lag in range(1, n // 2 + 1):
             # Pearson correlation between intervals[0:n-lag] and intervals[lag:n]
-            a = intervals[:n - lag]
+            a = intervals[: n - lag]
             b = intervals[lag:]
             if len(a) < 2:
                 continue

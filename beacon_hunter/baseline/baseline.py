@@ -37,7 +37,7 @@ class Baseline:
     known_destinations: Set[str] = field(default_factory=set)
     known_user_agents: Set[str] = field(default_factory=set)
     typical_intervals: Dict[str, float] = field(default_factory=dict)  # dst -> mean seconds
-    typical_volume: Dict[str, float] = field(default_factory=dict)     # dst -> mean bytes/event
+    typical_volume: Dict[str, float] = field(default_factory=dict)  # dst -> mean bytes/event
     # Per-source known destinations: supports "new destination from this host" signal
     src_known_dsts: Dict[str, Set[str]] = field(default_factory=lambda: defaultdict(set))
     window_days: int = 7

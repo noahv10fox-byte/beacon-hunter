@@ -52,7 +52,17 @@ def test_config_from_file_scalar_does_not_crash(tmp_path):
 def test_json_ingest_float_string_numbers(tmp_path):
     p = tmp_path / "e.json"
     p.write_text(
-        json.dumps([{"timestamp": "2026-12-06T10:00:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": "443.0", "bytes_sent": "100.0"}]),
+        json.dumps(
+            [
+                {
+                    "timestamp": "2026-12-06T10:00:00Z",
+                    "src_ip": "1.1.1.1",
+                    "dst": "x.com",
+                    "dst_port": "443.0",
+                    "bytes_sent": "100.0",
+                }
+            ]
+        ),
         encoding="utf-8",
     )
     events = parse_json(str(p))
@@ -69,7 +79,15 @@ def test_group_key_with_proto_none():
 def _making():
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     events = [
-        Event(ts=base.fromtimestamp(base.timestamp() + i * 60, tz=timezone.utc), src_ip="10.0.0.5", dst="evil[red]c2.example.com", dst_port=443, proto="tcp", bytes_sent=100, bytes_received=50)
+        Event(
+            ts=base.fromtimestamp(base.timestamp() + i * 60, tz=timezone.utc),
+            src_ip="10.0.0.5",
+            dst="evil[red]c2.example.com",
+            dst_port=443,
+            proto="tcp",
+            bytes_sent=100,
+            bytes_received=50,
+        )
         for i in range(12)
     ]
     config = Config()

@@ -79,7 +79,9 @@ def print_findings(findings: List[Finding], min_score: int = 0, limit: Optional[
             console.print(f"  Confidence: {escape(clean(f.confidence))}")
             techs = techniques_for(f)
             if techs:
-                console.print("  ATT&CK: " + ", ".join(f"{t['id']} {escape(clean(t['name']))}" for t in techs))
+                console.print(
+                    "  ATT&CK: " + ", ".join(f"{t['id']} {escape(clean(t['name']))}" for t in techs)
+                )
             for s in f.signals.signals:
                 if s.score > 0:
                     console.print(

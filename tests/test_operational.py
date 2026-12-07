@@ -1,0 +1,198 @@
+"""Operational behaviour: timezone, IPv6, empty input, filters, config-check."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from click.testing import CliRunner
+
+from beacon_hunter.cli import main
+from beacon_hunter.config import Config, resolve_timezone
+from beacon_hunter.detection.signals import _is_business_hours
+from beacon_hunter.ingest.base import Event, canonical_host
+
+
+def _csv(path, n=20, step=60, dst="evil.example.com", extra=""):
+    lines = ["timestamp,src_ip,dst,dst_port,proto,bytes_sent,bytes_received,user_agent"]
+    base = datetime(2026, 1, 5, 9, 0, 0, tzinfo=timezone.utc)  # Monday
+    for i in range(n):
+        ts = base + timedelta(seconds=i * step)
+        lines.append(f"{ts:%Y-%m-%dT%H:%M:%SZ},10.0.0.5,{dst},443,tcp,120,80,Mozilla/5.0{extra}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return str(path)
+
+
+# --- timezone ---------------------------------------------------------------
+
+
+def test_resolve_timezone_offsets_and_invalid():
+    assert resolve_timezone("+02:00").utcoffset(None) == timedelta(hours=2)
+    assert resolve_timezone("-05:30").utcoffset(None) == timedelta(hours=-5, minutes=-30)
+    assert resolve_timezone("UTC").utcoffset(None) == timedelta(0)
+    assert resolve_timezone("Not/AZone").utcoffset(None) == timedelta(0)
+
+
+def test_business_hours_are_evaluated_in_local_timezone():
+    ts = datetime(2026, 1, 5, 7, 30, tzinfo=timezone.utc)  # 07:30 UTC = 09:30 +02:00
+    assert _is_business_hours(ts, Config(timezone="UTC")) is False
+    assert _is_business_hours(ts, Config(timezone="+02:00")) is True
+
+
+def test_config_timezone_is_resolved():
+    assert Config(timezone="+03:00").tz.utcoffset(None) == timedelta(hours=3)
+
+
+# --- IPv6 canonicalization --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("2001:DB8:0:0:0:0:0:1", "2001:db8::1"),
+        ("[2001:db8::1]:443", "2001:db8::1"),
+        ("EVIL.Example.COM", "evil.example.com"),
+        (" 10.0.0.1 ", "10.0.0.1"),
+        ("", ""),
+    ],
+)
+def test_canonical_host(raw, expected):
+    assert canonical_host(raw) == expected
+
+
+def test_ipv6_variants_share_one_group(tmp_path):
+    from beacon_hunter.ingest.base import normalize_events
+
+    t = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    events = [
+        Event(ts=t, src_ip="2001:DB8::1", dst="2001:db8:0:0::2", dst_port=443),
+        Event(ts=t + timedelta(seconds=60), src_ip="2001:db8:0:0::1", dst="2001:DB8::2", dst_port=443),
+    ]
+    normalized = normalize_events(events)
+    assert {e.src_ip for e in normalized} == {"2001:db8::1"}
+    assert {e.dst for e in normalized} == {"2001:db8::2"}
+    assert len({e.group_key for e in normalized}) == 1
+
+
+# --- CLI --------------------------------------------------------------------
+
+
+def test_empty_input_exits_3_unless_allowed(tmp_path):
+    path = tmp_path / "empty.csv"
+    path.write_text("timestamp,src_ip,dst\n", encoding="utf-8")
+    runner = CliRunner()
+    res = runner.invoke(main, ["analyze", str(path), "--format", "csv"])
+    assert res.exit_code == 3, res.output
+    ok = runner.invoke(main, ["analyze", str(path), "--format", "csv", "--allow-empty"])
+    assert ok.exit_code == 0
+
+
+def test_empty_dns_input_exits_3(tmp_path):
+    path = tmp_path / "empty.csv"
+    path.write_text("timestamp,src_ip,dst,dst_port\n", encoding="utf-8")
+    runner = CliRunner()
+    assert runner.invoke(main, ["analyze-dns", str(path), "--format", "csv"]).exit_code == 3
+    assert runner.invoke(main, ["analyze-dns", str(path), "--format", "csv", "--allow-empty"]).exit_code == 0
+
+
+def _findings(path):
+    return json.loads(open(path, encoding="utf-8").read())["findings"]
+
+
+def test_since_until_filter_events(tmp_path):
+    csv = _csv(tmp_path / "a.csv", n=20)
+    runner = CliRunner()
+    out_all = tmp_path / "all.json"
+    out_win = tmp_path / "win.json"
+    runner.invoke(
+        main, ["analyze", csv, "-f", "json", "-o", str(out_all), "--min-score", "0", "--fail-on", "none"]
+    )
+    runner.invoke(
+        main,
+        [
+            "analyze",
+            csv,
+            "-f",
+            "json",
+            "-o",
+            str(out_win),
+            "--min-score",
+            "0",
+            "--fail-on",
+            "none",
+            "--since",
+            "2026-01-05T09:00:00Z",
+            "--until",
+            "2026-01-05T09:05:00Z",
+        ],
+    )
+    all_f = _findings(str(out_all))[0]
+    win_f = _findings(str(out_win))[0]
+    assert all_f["sample_count"] == 20
+    assert win_f["sample_count"] == 6
+
+
+def test_dedupe_removes_duplicate_rows(tmp_path):
+    path = tmp_path / "dup.csv"
+    _csv(path, n=10)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text + "\n".join(text.splitlines()[1:]) + "\n", encoding="utf-8")  # duplicate every row
+    runner = CliRunner()
+    out = tmp_path / "d.json"
+    runner.invoke(
+        main,
+        [
+            "analyze",
+            str(path),
+            "-f",
+            "json",
+            "-o",
+            str(out),
+            "--min-score",
+            "0",
+            "--fail-on",
+            "none",
+            "--dedupe",
+        ],
+    )
+    assert _findings(str(out))[0]["sample_count"] == 10
+
+
+def test_config_check_valid_and_unknown_key(tmp_path):
+    runner = CliRunner()
+    good = tmp_path / "good.yaml"
+    good.write_text("min_score: 80\nmin_samples: 8\n", encoding="utf-8")
+    res = runner.invoke(main, ["config-check", "--config", str(good)])
+    assert res.exit_code == 0, res.output
+    assert "Configuration is valid" in res.output
+
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("min_scor: 80\n", encoding="utf-8")
+    res_bad = runner.invoke(main, ["config-check", "--config", str(bad)])
+    assert res_bad.exit_code == 1
+    assert "unknown key" in res_bad.output.lower()
+
+
+def test_config_check_flags_bad_values(tmp_path):
+    path = tmp_path / "bad.yaml"
+    path.write_text("min_samples: 1\njitter_tolerance: 2\n", encoding="utf-8")
+    res = CliRunner().invoke(main, ["config-check", "--config", str(path)])
+    assert res.exit_code == 1
+    assert "min_samples" in res.output
+
+
+def test_sarif_has_stable_fingerprints(tmp_path):
+    csv = _csv(tmp_path / "s.csv")
+    runner = CliRunner()
+    a = tmp_path / "a.sarif"
+    b = tmp_path / "b.sarif"
+    for target in (a, b):
+        runner.invoke(
+            main,
+            ["analyze", csv, "-f", "sarif", "-o", str(target), "--min-score", "0", "--fail-on", "none"],
+        )
+    fp_a = json.loads(a.read_text(encoding="utf-8"))["runs"][0]["results"][0]["partialFingerprints"]
+    fp_b = json.loads(b.read_text(encoding="utf-8"))["runs"][0]["results"][0]["partialFingerprints"]
+    assert fp_a == fp_b
+    assert list(fp_a.values())[0]

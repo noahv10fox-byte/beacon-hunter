@@ -21,7 +21,15 @@ ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
 def _finding(dst="evil.example.com"):
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     events = [
-        Event(ts=base + timedelta(seconds=i * 60), src_ip="10.0.0.5", dst=dst, dst_port=443, proto="tcp", bytes_sent=100, bytes_received=50)
+        Event(
+            ts=base + timedelta(seconds=i * 60),
+            src_ip="10.0.0.5",
+            dst=dst,
+            dst_port=443,
+            proto="tcp",
+            bytes_sent=100,
+            bytes_received=50,
+        )
         for i in range(12)
     ]
     cfg = Config()
@@ -50,11 +58,15 @@ def test_csv_report_neutralizes_formula_injection(tmp_path):
 def test_jsonl_streaming_skips_bad_lines(tmp_path):
     p = tmp_path / "e.jsonl"
     lines = [
-        json.dumps({"timestamp": "2026-12-06T10:00:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": 443}),
+        json.dumps(
+            {"timestamp": "2026-12-06T10:00:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": 443}
+        ),
         "not json",
         json.dumps([1, 2, 3]),  # not an object
         "   ",
-        json.dumps({"timestamp": "2026-12-06T10:01:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": "443.0"}),
+        json.dumps(
+            {"timestamp": "2026-12-06T10:01:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": "443.0"}
+        ),
     ]
     p.write_text("\n".join(lines), encoding="utf-8")
     events = parse_jsonl(str(p))
@@ -66,7 +78,9 @@ def test_parse_json_falls_back_to_jsonl(tmp_path):
     p = tmp_path / "e.jsonl"
     p.write_text(
         "\n".join(
-            json.dumps({"timestamp": f"2026-12-06T10:0{i}:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": 443})
+            json.dumps(
+                {"timestamp": f"2026-12-06T10:0{i}:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": 443}
+            )
             for i in range(3)
         ),
         encoding="utf-8",
@@ -77,17 +91,26 @@ def test_parse_json_falls_back_to_jsonl(tmp_path):
 
 def test_fail_on_none_never_fails():
     runner = CliRunner()
-    res = runner.invoke(main, ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "none"])
+    res = runner.invoke(
+        main,
+        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "none"],
+    )
     assert res.exit_code == 0
 
 
 def test_fail_on_low_fails_on_findings():
     runner = CliRunner()
-    res = runner.invoke(main, ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "low"])
+    res = runner.invoke(
+        main,
+        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "low"],
+    )
     assert res.exit_code == 1
 
 
 def test_fail_on_high_ignores_medium_confidence():
     runner = CliRunner()
-    res = runner.invoke(main, ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "high"])
+    res = runner.invoke(
+        main,
+        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "high"],
+    )
     assert res.exit_code == 0

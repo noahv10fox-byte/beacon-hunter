@@ -32,7 +32,11 @@ def test_irregular_not_periodic():
     t = 0
     for i in range(20):
         t += random.randint(10, 300)
-        events.append(Event(ts=base + timedelta(seconds=t), src_ip="10.0.0.1", dst="random.com", dst_port=443, proto="tcp"))
+        events.append(
+            Event(
+                ts=base + timedelta(seconds=t), src_ip="10.0.0.1", dst="random.com", dst_port=443, proto="tcp"
+            )
+        )
     result = analyze_periodicity(events, min_samples=5)
     assert result.is_periodic is False
 
