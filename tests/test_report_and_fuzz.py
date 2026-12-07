@@ -123,7 +123,7 @@ def test_selftest_all_pass():
     from beacon_hunter.selftest import run_selftest
 
     results = run_selftest()
-    assert len(results) == 5
+    assert len(results) >= 6
     assert all(r["ok"] for r in results), [r for r in results if not r["ok"]]
 
 

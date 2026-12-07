@@ -85,4 +85,22 @@ def run_selftest() -> List[Dict]:
     top = dns_findings[0].score if dns_findings else 0.0
     results.append({"name": "DNS DGA detected", "ok": bool(dns_findings) and top >= 60, "detail": f"findings={len(dns_findings)}, top_score={top:.1f}"})
 
+    # 6. Ingest round-trip: CSV text -> events (validates I/O without a real log).
+    try:
+        import tempfile
+
+        from beacon_hunter.ingest.csv_ingest import parse_csv
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = f"{tmp}/selftest.csv"
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("timestamp,src_ip,dst,dst_port,bytes_sent,bytes_received\n")
+                fh.write("2026-01-01T00:00:00Z,10.0.0.5,ingest.example,443,10,20\n")
+                fh.write("2026-01-01T00:01:00Z,10.0.0.5,ingest.example,443,10,20\n")
+            parsed = parse_csv(path)
+        ok = len(parsed) == 2 and parsed[0].dst == "ingest.example" and parsed[0].dst_port == 443
+        results.append({"name": "CSV ingest round-trip", "ok": ok, "detail": f"events={len(parsed)}"})
+    except Exception as exc:  # pragma: no cover - defensive
+        results.append({"name": "CSV ingest round-trip", "ok": False, "detail": f"error: {exc}"})
+
     return results

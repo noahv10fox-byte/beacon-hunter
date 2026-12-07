@@ -18,12 +18,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   beacon, random noise, allowlist dampening, DNS DGA) as an install/health check.
 - `--top N` to limit table output to the highest-scoring findings.
 - `report` command to re-render a saved findings JSON into any format without
-  re-running detection.
+  re-running detection (inputs larger than 256 MiB are refused).
 - Periodicity metadata exposes interval min/max and a scheduler-grid hint
   (`grid=60s`) in JSON, SARIF and the console detail view.
 - `--format auto` infers CSV/JSON/Zeek from the file extension (`.gz` aware).
 - `--allow` on `analyze`/`analyze-dns` to allowlist destinations inline, and
   `--fail-on`/`--top` on `analyze-dns` for parity with `analyze`.
+- `selftest` gains a CSV ingest round-trip scenario, and the package metadata
+  now uses PEP 639 license expressions (wheel ships the LICENSE file).
 - Docker image (non-root, `selftest` as default command), `.dockerignore`,
   pre-commit hooks, issue/PR templates, and a packaging CI job.
 

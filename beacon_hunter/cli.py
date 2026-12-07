@@ -467,6 +467,15 @@ def selftest():
 @click.option("--min-score", type=int, default=0)
 def report_cmd(input, output_format, output, min_score):
     """Re-render a saved findings JSON into another format (no re-detection)."""
+    max_bytes = 256 * 1024 * 1024
+    try:
+        size = Path(input).stat().st_size
+    except OSError as exc:
+        raise click.ClickException(f"Could not read findings file {input}: {exc}") from exc
+    if size > max_bytes:
+        raise click.ClickException(
+            f"Findings file {input} is {size / (1024 * 1024):.0f} MiB; refusing to load more than 256 MiB."
+        )
     try:
         data = json.loads(Path(input).read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
