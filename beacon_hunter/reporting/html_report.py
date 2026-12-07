@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import List
 
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.mitre import techniques_for
 from beacon_hunter.safe import clean
 
 
@@ -38,6 +39,7 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
             for s in f.signals.signals
             if s.score > 0
         )
+        mitre = ", ".join(t["id"] for t in techniques_for(f))
         rows.append(
             f"""<tr>
   <td>{_esc(f.finding_id)}</td>
@@ -50,7 +52,7 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
   <td>{_esc(f'{f.periodicity.mean_interval:.1f}s')}</td>
   <td>{_esc(f'{f.periodicity.cv:.4f}')}</td>
   <td>{_esc(f'{f.periodicity.jitter_ratio:.2f}')}</td>
-  <td><ul>{sigs}</ul></td>
+  <td><ul>{sigs}</ul><div class="muted">ATT&amp;CK: {_esc(mitre)}</div></td>
 </tr>"""
         )
 

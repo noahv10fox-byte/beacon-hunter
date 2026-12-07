@@ -11,6 +11,7 @@ import csv
 from typing import List
 
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.mitre import format_ids, techniques_for
 from beacon_hunter.safe import clean
 
 _HEADERS = [
@@ -22,6 +23,7 @@ _HEADERS = [
     "score",
     "grade",
     "confidence",
+    "mitre",
     "sample_count",
     "mean_interval_s",
     "cv",
@@ -59,6 +61,7 @@ def write_csv(findings: List[Finding], path: str, min_score: int = 0) -> None:
                     f"{f.score:.1f}",
                     _cell(f.grade),
                     _cell(f.confidence),
+                    _cell(format_ids(techniques_for(f))),
                     int(f.sample_count),
                     f"{f.periodicity.mean_interval:.2f}",
                     f"{f.periodicity.cv:.4f}",

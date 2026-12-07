@@ -73,6 +73,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `--top N` to limit table output to the highest-scoring findings.
 - JSON report now includes a `summary` block with findings by confidence and the
   top source hosts by max score.
+- Findings now carry a conservative MITRE ATT&CK mapping (T1071 / T1071.001 /
+  T1071.004, T1571, T1105, T1568.002) surfaced in JSON, SARIF, CSV, Markdown,
+  HTML and the console detail view.
+- Allowlist and IOC lists accept CIDR ranges (e.g. `10.0.0.0/8`).
+- DNS JSON output is sanitized, never emits `NaN`/`Infinity`, and includes a
+  `summary` block (by confidence, top sources, top domains).
 - Repository polish: `Dockerfile` (non-root, `selftest` default), `.dockerignore`,
   `.pre-commit-config.yaml`, and GitHub issue/PR templates.
 

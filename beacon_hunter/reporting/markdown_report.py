@@ -8,6 +8,7 @@ from typing import List
 
 from beacon_hunter import __version__
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.mitre import techniques_for
 from beacon_hunter.safe import clean
 
 # Markdown/HTML structural characters that could break the document or inject
@@ -57,6 +58,10 @@ def write_markdown(findings: List[Finding], path: str, min_score: int = 0) -> No
                 continue
             lines.append(f"### {_md(f.finding_id)}: `{_md(f.src_ip)}` → `{_md(f.dst)}:{f.dst_port or '*'}`")
             lines.append("")
+            techniques = techniques_for(f)
+            if techniques:
+                lines.append("ATT&CK: " + ", ".join(f"`{t['id']}` {_md(t['name'])}" for t in techniques))
+                lines.append("")
             for s in fired:
                 lines.append(f"- **{_md(s.name)}** ({s.score:.0f}×{s.weight}): {_md(s.evidence)}")
             lines.append("")

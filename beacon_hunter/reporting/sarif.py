@@ -7,6 +7,7 @@ from typing import List
 
 from beacon_hunter import __version__
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.mitre import techniques_for
 from beacon_hunter.safe import clean
 
 REPO_URL = "https://github.com/noahv10fox-byte/beacon-hunter"
@@ -26,6 +27,7 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
 
     results = []
     for f in filtered:
+        mitre = techniques_for(f)
         results.append(
             {
                 "ruleId": "beacon-periodic-communication",
@@ -58,6 +60,8 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                     "jitter_ratio": round(f.periodicity.jitter_ratio, 3),
                     "is_periodic": f.periodicity.is_periodic,
                     "is_jittered": f.periodicity.is_jittered,
+                    "mitre": mitre,
+                    "tags": ["security", "beaconing"] + [t["id"] for t in mitre],
                 },
             }
         )
@@ -84,6 +88,7 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                                 },
                                 "defaultConfiguration": {"level": "warning"},
                                 "helpUri": REPO_URL,
+                                "properties": {"tags": ["security", "beaconing"]},
                             }
                         ],
                     }

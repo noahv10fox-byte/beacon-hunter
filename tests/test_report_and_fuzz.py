@@ -155,3 +155,62 @@ def test_json_summary_block(tmp_path):
     assert sum(data["summary"]["by_confidence"].values()) == 1
     assert data["summary"]["top_hosts"][0]["src_ip"] == "10.0.0.5"
     assert data["summary"]["top_hosts"][0]["max_score"] > 0
+
+
+def test_allowlist_and_ioc_cidr_matching():
+    from beacon_hunter.config import Config
+
+    cfg = Config(allowlist=["10.0.0.0/8", "*.corp.example"], ioc_ips=["203.0.113.0/24"])
+    assert cfg.is_allowlisted("10.4.5.6") is True
+    assert cfg.is_allowlisted("11.0.0.1") is False
+    assert cfg.is_allowlisted("host.corp.example") is True
+    assert cfg.is_allowlisted("10.0.0.1/8") is False  # not an IP value
+    assert cfg.is_ioc("203.0.113.9") is True
+    assert cfg.is_ioc("203.0.114.9") is False
+    # Malformed CIDR entries must never raise.
+    bad = Config(allowlist=["10.0.0.0/99", "not-a/cidr"])
+    assert bad.is_allowlisted("10.0.0.1") is False
+
+
+def test_dns_json_is_sanitized_and_finite(tmp_path):
+    import math as _math
+
+    from beacon_hunter.detection.dns_beacon import DnsFinding
+    from beacon_hunter.detection.periodicity import PeriodicityResult
+    from beacon_hunter.reporting.dns_report import write_dns_json
+
+    f = DnsFinding(
+        src_ip="10.0.0.5\x1b[31m",
+        base_domain="evil.example\x00\r\n",
+        query_count=12,
+        unique_subdomains=9,
+        avg_subdomain_len=float("nan"),
+        max_entropy=float("inf"),
+        periodicity=PeriodicityResult(
+            sample_count=12,
+            mean_interval=float("nan"),
+            std_interval=1.0,
+            cv=float("inf"),
+            dominant_period=60.0,
+            jitter_ratio=0.1,
+            is_periodic=True,
+            is_jittered=False,
+        ),
+        score=88.0,
+        grade="B",
+        confidence="high",
+        signals=[{"name": "periodic_dns", "score": float("nan"), "evidence": "CV=\x1b[2J0.1"}],
+    )
+    out = tmp_path / "dns.json"
+    write_dns_json([f], str(out))
+    raw = out.read_text(encoding="utf-8")
+    # Strict JSON: no NaN/Infinity tokens.
+    assert "NaN" not in raw and "Infinity" not in raw
+    data = json.loads(raw)
+    rec = data["findings"][0]
+    assert "\x1b" not in rec["src_ip"] and "\x1b" not in rec["base_domain"]
+    assert "\x1b" not in rec["signals"][0]["evidence"]
+    assert _math.isfinite(rec["max_entropy"]) and _math.isfinite(rec["periodicity"]["cv"])
+    assert rec["base_domain"] == "evil.example"
+    assert data["summary"]["by_confidence"]["high"] == 1
+    assert data["summary"]["top_domains"][0]["base_domain"] == "evil.example"

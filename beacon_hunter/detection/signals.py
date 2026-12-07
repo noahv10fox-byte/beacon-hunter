@@ -19,6 +19,10 @@ class Signal:
     score: float  # 0-100 contribution
     weight: float  # 0-1
     evidence: str
+    # False when the signal could not be evaluated (e.g. no baseline, no
+    # user-agent data). Inapplicable signals are excluded from the average so
+    # missing context never penalises an otherwise strong detection.
+    applicable: bool = True
 
 
 @dataclass
@@ -27,16 +31,23 @@ class SignalSet:
 
     @property
     def weighted_score(self) -> float:
-        if not self.signals:
+        evaluable = [s for s in self.signals if s.applicable]
+        if not evaluable:
             return 0.0
-        total_weight = sum(s.weight for s in self.signals)
+        total_weight = sum(s.weight for s in evaluable)
         if total_weight == 0:
             return 0.0
-        return sum(s.score * s.weight for s in self.signals) / total_weight
+        return sum(s.score * s.weight for s in evaluable) / total_weight
 
     def to_dict(self) -> List[Dict]:
         return [
-            {"name": clean(s.name), "score": round(s.score, 1), "weight": s.weight, "evidence": clean(s.evidence)}
+            {
+                "name": clean(s.name),
+                "score": round(s.score, 1),
+                "weight": s.weight,
+                "evidence": clean(s.evidence),
+                "applicable": s.applicable,
+            }
             for s in self.signals
         ]
 
@@ -113,7 +124,15 @@ def compute_signals(
                 ua_evidence = f"uncommon user-agent(s): {novel_uas}"
             else:
                 ua_evidence = "user-agent(s) look common"
-    ss.signals.append(Signal(name="user_agent_novelty", score=70.0 if ua_novel else 0.0, weight=0.08, evidence=ua_evidence))
+    ss.signals.append(
+        Signal(
+            name="user_agent_novelty",
+            score=70.0 if ua_novel else 0.0,
+            weight=0.08,
+            evidence=ua_evidence,
+            applicable=bool(uas),
+        )
+    )
 
     # 5. Unusual port
     port_unusual = False
@@ -134,30 +153,50 @@ def compute_signals(
     avg_bytes = total_bytes / len(events) if events else 0
     vol_anomaly = False
     vol_evidence = f"avg {avg_bytes:.0f} bytes/event"
+    volume_applicable = False
     if baseline:
         typical = baseline.typical_volume_for(dst)
         if typical is not None and typical > 0:
+            volume_applicable = True
             ratio = avg_bytes / typical
             if ratio > config.volume_anomaly_ratio or ratio < (1.0 / config.volume_anomaly_ratio):
                 vol_anomaly = True
                 vol_evidence = f"volume ratio {ratio:.2f}x vs baseline (typical {typical:.0f})"
             else:
                 vol_evidence = f"volume ratio {ratio:.2f}x vs baseline (normal)"
-    ss.signals.append(Signal(name="volume_anomaly", score=50.0 if vol_anomaly else 0.0, weight=0.07, evidence=vol_evidence))
+    ss.signals.append(
+        Signal(
+            name="volume_anomaly",
+            score=50.0 if vol_anomaly else 0.0,
+            weight=0.07,
+            evidence=vol_evidence,
+            applicable=volume_applicable,
+        )
+    )
 
     # 7. Interval deviation from baseline
     interval_deviation = False
     interval_evidence = "no baseline interval"
+    interval_applicable = False
     if baseline:
         typical_interval = baseline.typical_interval_for(dst)
         if typical_interval is not None and typical_interval > 0:
+            interval_applicable = True
             ratio = periodicity.mean_interval / typical_interval
             if ratio > 2.0 or ratio < 0.5:
                 interval_deviation = True
                 interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (ratio {ratio:.2f})"
             else:
                 interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (normal)"
-    ss.signals.append(Signal(name="interval_deviation", score=40.0 if interval_deviation else 0.0, weight=0.07, evidence=interval_evidence))
+    ss.signals.append(
+        Signal(
+            name="interval_deviation",
+            score=40.0 if interval_deviation else 0.0,
+            weight=0.07,
+            evidence=interval_evidence,
+            applicable=interval_applicable,
+        )
+    )
 
     # 8. Burst-then-silence
     burst = False

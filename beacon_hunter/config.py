@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
@@ -119,11 +120,33 @@ class Config:
                 return cls.from_file(c)
         return cls()
 
+    @staticmethod
+    def _ip_in_cidr(value: str, pattern: str) -> Optional[bool]:
+        """True/False for a CIDR pattern, or None if either side is not an IP/CIDR."""
+        if "/" not in pattern:
+            return None
+        try:
+            network = ipaddress.ip_network(pattern, strict=False)
+        except ValueError:
+            return None
+        try:
+            ip = ipaddress.ip_address(value)
+        except ValueError:
+            return None
+        if ip.version != network.version:
+            return False
+        return ip in network
+
     def _matches_pattern(self, value: str, patterns: List[str]) -> bool:
         v = (value or "").lower()
         for pattern in patterns:
             p = pattern.lower().strip()
             if not p:
+                continue
+            if "/" in p:
+                # CIDR allowlist / IOC entries (e.g. 10.0.0.0/8).
+                if self._ip_in_cidr(v, p):
+                    return True
                 continue
             if p.startswith("*."):
                 if v.endswith(p[1:]) or v == p[2:]:

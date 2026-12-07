@@ -3,12 +3,31 @@
 from __future__ import annotations
 
 import json
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Set
 
 from beacon_hunter.ingest.base import Event
+
+
+def _finite(value) -> Optional[float]:
+    """Return a finite float, or None for non-numeric/NaN/inf values."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _str_set(value) -> Set[str]:
+    """Coerce an arbitrary JSON value into a set of non-empty lowercase strings."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, (list, tuple, set)):
+        return set()
+    return {str(v).lower() for v in value if v is not None and str(v).strip()}
 
 
 @dataclass
@@ -63,19 +82,43 @@ class Baseline:
     def load(cls, path: str) -> "Baseline":
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
+        if not isinstance(data, dict):
+            raise ValueError("baseline must be a JSON object")
         b = cls()
-        b.known_destinations = set(data.get("known_destinations", []))
-        b.known_user_agents = set(data.get("known_user_agents", []))
-        b.typical_intervals = data.get("typical_intervals", {})
-        b.typical_volume = data.get("typical_volume", {})
+        # Every field is validated: baseline files are operator-supplied input and
+        # may be corrupted or hand-edited, so a bad value must not crash analysis.
+        b.known_destinations = _str_set(data.get("known_destinations"))
+        b.known_user_agents = _str_set(data.get("known_user_agents"))
+
+        intervals = data.get("typical_intervals")
+        if isinstance(intervals, dict):
+            for k, v in intervals.items():
+                fv = _finite(v)
+                if fv is not None and isinstance(k, str):
+                    b.typical_intervals[k.lower()] = fv
+
+        volumes = data.get("typical_volume")
+        if isinstance(volumes, dict):
+            for k, v in volumes.items():
+                fv = _finite(v)
+                if fv is not None and isinstance(k, str):
+                    b.typical_volume[k.lower()] = fv
+
         # Backward compat: accept old key name
         src_map = data.get("src_known_dsts") or data.get("src_dst_map") or {}
-        for k, v in src_map.items():
-            b.src_known_dsts[k] = set(v)
-        b.window_days = data.get("window_days", 7)
+        if isinstance(src_map, dict):
+            for k, v in src_map.items():
+                if isinstance(k, str):
+                    b.src_known_dsts[k] = _str_set(v)
+
+        wd = _finite(data.get("window_days", 7))
+        b.window_days = int(wd) if wd is not None and wd > 0 else 7
         la = data.get("learned_at")
-        if la:
-            b.learned_at = datetime.fromisoformat(la.replace("Z", "+00:00"))
+        if isinstance(la, str) and la:
+            try:
+                b.learned_at = datetime.fromisoformat(la.replace("Z", "+00:00"))
+            except ValueError:
+                b.learned_at = None
         return b
 
 

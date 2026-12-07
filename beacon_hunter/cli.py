@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 
 import click
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from beacon_hunter import __version__
@@ -27,10 +28,12 @@ from beacon_hunter.ingest.json_ingest import parse_json
 from beacon_hunter.ingest.zeek_ingest import parse_zeek, parse_zeek_dns
 from beacon_hunter.reporting.console import print_findings
 from beacon_hunter.reporting.csv_report import write_csv
+from beacon_hunter.reporting.dns_report import write_dns_json
 from beacon_hunter.reporting.html_report import write_html
 from beacon_hunter.reporting.json_report import write_json
 from beacon_hunter.reporting.markdown_report import write_markdown
 from beacon_hunter.reporting.sarif import write_sarif
+from beacon_hunter.safe import clean
 
 console = Console()
 
@@ -264,33 +267,7 @@ def analyze_dns(paths, fmt, config_path, min_score, output):
     filtered = [f for f in findings if f.score >= min_score]
 
     if output:
-        out = []
-        for f in filtered:
-            out.append(
-                {
-                    "src_ip": f.src_ip,
-                    "base_domain": f.base_domain,
-                    "query_count": f.query_count,
-                    "unique_subdomains": f.unique_subdomains,
-                    "avg_subdomain_len": f.avg_subdomain_len,
-                    "max_entropy": f.max_entropy,
-                    "score": f.score,
-                    "grade": f.grade,
-                    "confidence": f.confidence,
-                    "signals": f.signals,
-                    "periodicity": {
-                        "cv": round(f.periodicity.cv, 4),
-                        "mean_interval": round(f.periodicity.mean_interval, 2),
-                        "jitter_ratio": round(f.periodicity.jitter_ratio, 3),
-                        "is_periodic": f.periodicity.is_periodic,
-                        "is_jittered": f.periodicity.is_jittered,
-                    },
-                }
-            )
-        Path(output).write_text(
-            json.dumps({"tool": "beacon-hunter", "version": __version__, "mode": "dns", "findings": out}, indent=2),
-            encoding="utf-8",
-        )
+        write_dns_json(filtered, output, min_score=0)
         console.print(f"[green]DNS findings written to {output}[/green]")
 
     if not filtered:
@@ -309,18 +286,18 @@ def analyze_dns(paths, fmt, config_path, min_score, output):
     table.add_column("CV", justify="right")
     table.add_column("Signals")
     for f in filtered:
-        sigs = ", ".join(s["name"] for s in f.signals)
+        sigs = ", ".join(clean(s.get("name")) for s in f.signals if isinstance(s, dict))
         table.add_row(
-            f.src_ip,
-            f.base_domain,
+            escape(clean(f.src_ip)),
+            escape(clean(f.base_domain)),
             f"{f.score:.1f}",
-            f.grade,
-            f.confidence,
+            escape(clean(f.grade)),
+            escape(clean(f.confidence)),
             str(f.query_count),
             str(f.unique_subdomains),
             f"{f.max_entropy:.2f}",
             f"{f.periodicity.cv:.3f}",
-            sigs,
+            escape(sigs),
         )
     console.print(table)
     sys.exit(1 if filtered else 0)

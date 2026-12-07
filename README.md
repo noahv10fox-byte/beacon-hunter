@@ -20,6 +20,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
 - **Context signals**: destination novelty (global + "new destination from this host"), internal IOC reputation lists, rare/uncommon user-agent, unusual port, volume anomaly, interval deviation, burst-then-silence, small payload, and business-hours time-window signal.
 - **Confidence classification**: each finding carries a `confidence` (high/medium/low) combining score, periodicity, and IOC reputation.
+- **MITRE ATT&CK annotation**: each finding is tagged with conservative ATT&CK techniques (T1071 / T1071.001 / T1071.004, T1571, T1105, T1568.002) in JSON, SARIF, CSV, Markdown, HTML and the console.
 - **DNS beaconing module**: detects periodic DNS queries plus DGA-like indicators (long/high-entropy subdomains, many unique subdomains under a base domain).
 - **Output**: rich table, JSON, SARIF 2.1.0, CSV (formula-injection safe for spreadsheets/SOC), a self-contained HTML dashboard (timeline, top destinations, drill-down per finding), and Markdown for PR comments/tickets.
 - **Streaming / incremental mode**: follow a growing log file (`analyze-stream`) with a rolling window and real-time alerts.
@@ -92,7 +93,7 @@ Create `beacon-hunter.yaml`:
 ```yaml
 min_score: 70
 
-# Known-good destinations (exact or *.suffix)
+# Known-good destinations (exact, *.suffix, or CIDR such as 10.0.0.0/8)
 allowlist:
   - "*.microsoft.com"
   - "*.google.com"
@@ -132,9 +133,9 @@ stream_window_seconds: 3600
 2. **Group**: aggregate events by (src_ip, dst, dst_port, proto).
 3. **Periodicity**: compute intervals between consecutive events; calculate mean, std, coefficient of variation (CV). Low CV = strict periodic. A configurable jitter tolerance and autocorrelation catch jittered beacons.
 4. **Context signals**: allowlist/baseline novelty (including "new destination from this host"), IOC reputation, user-agent novelty, unusual port, volume anomaly, interval deviation vs baseline, burst-then-silence, small payload, and business-hours window.
-5. **Score & confidence**: weighted combination of signals into a 0-100 score plus a confidence label (high/medium/low) that combines periodicity, score, and IOC reputation.
+5. **Score & confidence**: weighted combination of signals into a 0-100 score plus a confidence label (high/medium/low) that combines periodicity, score, and IOC reputation. Signals that cannot be evaluated (no baseline, no user-agent data) are reported as `applicable: false` and excluded from the average, so missing context never lowers an otherwise strong detection.
 6. **DNS module**: groups DNS queries by (src, base domain) and flags periodic + DGA-like patterns (long/high-entropy subdomains, many unique subdomains).
-7. **Report**: findings with evidence (timestamps, intervals, score breakdown) as table/JSON/SARIF/HTML.
+7. **Report**: findings with evidence (timestamps, intervals, per-signal score breakdown, ATT&CK tags) as table/JSON/SARIF/HTML/CSV/Markdown.
 
 ## Project layout
 
@@ -142,11 +143,12 @@ stream_window_seconds: 3600
 beacon-hunter/
   beacon_hunter/
     cli.py                 # analyze / analyze-dns / analyze-stream / baseline / report / selftest
-    config.py
+    config.py              # incl. CIDR-aware allowlist/IOC matching
+    mitre.py               # heuristic ATT&CK mapping (never changes scores)
     ingest/                # csv, json/jsonl, zeek
     baseline/              # baseline learning (per-source known dsts)
     detection/             # periodicity (jitter+autocorr), signals, scoring, dns_beacon
-    reporting/             # console, json, sarif, html dashboard, markdown
+    reporting/             # console, json, dns, sarif, html dashboard, markdown, csv
   tests/
   examples/
   .github/workflows/ci.yml

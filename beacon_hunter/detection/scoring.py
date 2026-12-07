@@ -10,6 +10,7 @@ from beacon_hunter.config import Config
 from beacon_hunter.detection.periodicity import PeriodicityResult
 from beacon_hunter.detection.signals import Signal, SignalSet
 from beacon_hunter.ingest.base import Event, parse_ts
+from beacon_hunter.mitre import techniques_for
 from beacon_hunter.safe import clean
 
 
@@ -61,6 +62,7 @@ class Finding:
                 "jitter_ratio": round(self.periodicity.jitter_ratio, 3),
             },
             "signals": self.signals.to_dict(),
+            "mitre": techniques_for(self),
         }
 
     @classmethod
@@ -84,6 +86,7 @@ class Finding:
                     score=float(s.get("score", 0.0) or 0.0),
                     weight=float(s.get("weight", 0.0) or 0.0),
                     evidence=str(s.get("evidence", "")),
+                    applicable=bool(s.get("applicable", True)),
                 )
                 for s in (d.get("signals") or [])
                 if isinstance(s, dict)

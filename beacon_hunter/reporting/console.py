@@ -9,6 +9,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from beacon_hunter.detection.scoring import Finding
+from beacon_hunter.mitre import techniques_for
 from beacon_hunter.safe import clean
 
 console = Console()
@@ -74,6 +75,9 @@ def print_findings(findings: List[Finding], min_score: int = 0, limit: Optional[
                 f"jittered={f.periodicity.is_jittered}"
             )
             console.print(f"  Confidence: {escape(clean(f.confidence))}")
+            techs = techniques_for(f)
+            if techs:
+                console.print("  ATT&CK: " + ", ".join(f"{t['id']} {escape(clean(t['name']))}" for t in techs))
             for s in f.signals.signals:
                 if s.score > 0:
                     console.print(
