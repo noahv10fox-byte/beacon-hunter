@@ -34,6 +34,7 @@ from beacon_hunter.reporting.json_report import write_json
 from beacon_hunter.reporting.markdown_report import write_markdown
 from beacon_hunter.reporting.sarif import write_sarif
 from beacon_hunter.safe import clean
+from beacon_hunter.stream import LineTailer
 
 console = Console()
 
@@ -326,35 +327,18 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
         f"[cyan]Streaming {path} (format={fmt}, window={config.stream_window_seconds}s, "
         f"poll={config.stream_poll_seconds}s). Ctrl+C to stop.[/cyan]"
     )
-    seen_offsets = 0
+    tailer = LineTailer(path)
     buffer: List[Event] = []
     header_line: Optional[str] = None
     alerted: set = set()
 
     try:
         while True:
-            p = Path(path)
-            try:
-                size = p.stat().st_size
-            except FileNotFoundError:
-                # file rotated away mid-stream; wait for it to reappear
-                time.sleep(config.stream_poll_seconds)
-                continue
-            if size < seen_offsets:
-                # file rotated/truncated
-                seen_offsets = 0
-                buffer = []
+            new_lines = tailer.read_new()
+            if tailer.rotated:
+                # A new file may use different columns/fields.
                 header_line = None
-            if size > seen_offsets:
-                try:
-                    with p.open("r", encoding="utf-8", errors="replace") as fh:
-                        fh.seek(seen_offsets)
-                        chunk = fh.read()
-                        seen_offsets = fh.tell()
-                except FileNotFoundError:
-                    time.sleep(config.stream_poll_seconds)
-                    continue
-                new_lines = chunk.splitlines()
+            if new_lines:
                 if fmt == "csv":
                     if header_line is None:
                         for i, line in enumerate(new_lines):
@@ -392,10 +376,10 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
                         continue
                     alerted.add(key)
                     console.print(
-                        f"[red][ALERT][/red] {f.src_ip} -> {f.dst}:{f.dst_port or '*'} "
-                        f"score={f.score:.1f} grade={f.grade} conf={f.confidence} "
-                        f"cv={f.periodicity.cv:.3f} interval={f.periodicity.mean_interval:.1f}s "
-                        f"samples={f.sample_count}"
+                        f"[red][ALERT][/red] {escape(clean(f.src_ip))} -> {escape(clean(f.dst))}:"
+                        f"{f.dst_port or '*'} score={f.score:.1f} grade={escape(clean(f.grade))} "
+                        f"conf={escape(clean(f.confidence))} cv={f.periodicity.cv:.3f} "
+                        f"interval={f.periodicity.mean_interval:.1f}s samples={f.sample_count}"
                     )
 
             time.sleep(config.stream_poll_seconds)
