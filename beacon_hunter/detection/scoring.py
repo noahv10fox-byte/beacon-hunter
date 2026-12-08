@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
@@ -47,9 +48,10 @@ def _safe_float(value, default=0.0):
             return default
         if isinstance(value, bool):
             return float(int(value))
-        return float(value)
+        v = float(value)
     except (TypeError, ValueError, OverflowError):
         return default
+    return v if math.isfinite(v) else default
 
 
 @dataclass
@@ -110,16 +112,24 @@ class Finding:
     @classmethod
     def from_dict(cls, d: Dict) -> "Finding":
         """Reconstruct a Finding from its serialized form (used by `report`)."""
-        p = d.get("periodicity") or {}
+        p = d.get("periodicity")
+        if not isinstance(p, dict):
+            p = {}
         periodicity = PeriodicityResult(
             sample_count=_safe_int(d.get("sample_count", 0)),
             mean_interval=_safe_float(p.get("mean_interval", 0.0)),
             std_interval=_safe_float(p.get("std_interval", 0.0)),
             min_interval=_safe_float(p.get("min_interval", 0.0)),
             max_interval=_safe_float(p.get("max_interval", 0.0)),
-            interval_grid=(_safe_float(p["interval_grid"]) if p.get("interval_grid") not in (None, "", False) else None),
+            interval_grid=(
+                _safe_float(p["interval_grid"]) if p.get("interval_grid") not in (None, "", False) else None
+            ),
             cv=_safe_float(p.get("cv", 1.0), 1.0) or 1.0,
-            dominant_period=(_safe_float(p.get("dominant_period")) if p.get("dominant_period") not in (None, "", False) else None),
+            dominant_period=(
+                _safe_float(p.get("dominant_period"))
+                if p.get("dominant_period") not in (None, "", False)
+                else None
+            ),
             jitter_ratio=_safe_float(p.get("jitter_ratio", 0.0)),
             is_periodic=bool(p.get("is_periodic", False)),
             is_jittered=bool(p.get("is_jittered", False)),

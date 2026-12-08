@@ -178,8 +178,14 @@ def compute_signals(
         typical = baseline.typical_volume_for(dst)
         if typical is not None and typical > 0:
             volume_applicable = True
+            try:
+                anomaly_ratio = float(config.volume_anomaly_ratio)
+            except (TypeError, ValueError, OverflowError):
+                anomaly_ratio = 3.0
+            if not (anomaly_ratio > 0):
+                anomaly_ratio = 3.0
             ratio = avg_bytes / typical
-            if ratio > config.volume_anomaly_ratio or ratio < (1.0 / config.volume_anomaly_ratio):
+            if ratio > anomaly_ratio or ratio < (1.0 / anomaly_ratio):
                 vol_anomaly = True
                 vol_evidence = f"volume ratio {ratio:.2f}x vs baseline (typical {typical:.0f})"
             else:

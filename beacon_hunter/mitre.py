@@ -63,7 +63,7 @@ def dns_techniques(finding) -> List[Dict[str, str]]:
             try:
                 if float(s.get("score") or 0) > 0:
                     fired.add(str(s.get("name")))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
     ids = ["T1071.004"]
     if fired & {"high_entropy", "many_unique_subdomains"}:

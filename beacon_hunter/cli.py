@@ -213,16 +213,28 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
     if fmt == "zeek":
         from beacon_hunter.ingest.base import parse_ts
 
+        # Zeek may declare a non-tab field separator on a #separator line.
+        sep = "\t"
+        for line in lines:
+            if line.startswith("#separator"):
+                raw = line[len("#separator") :].strip()
+                try:
+                    sep = raw.encode("utf-8").decode("unicode_escape") or "\t"
+                except (UnicodeDecodeError, ValueError):
+                    sep = "\t"
+                break
         events = []
         fields: List[str] = []
         for line in lines:
             line = line.rstrip("\r\n")
+            if line.startswith("#separator"):
+                continue
             if line.startswith("#fields"):
-                fields = line.split("\t")[1:]
+                fields = line.split(sep)[1:]
                 continue
             if line.startswith("#") or not line.strip() or not fields:
                 continue
-            cols = line.split("\t")
+            cols = line.split(sep)
             if len(cols) < len(fields):
                 continue
             row = dict(zip(fields, cols))
@@ -618,6 +630,7 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
     tailer = LineTailer(path)
     buffer: List[Event] = []
     header_line: Optional[str] = None
+    zeek_header: Dict[str, str] = {}
     alerted: set = set()
 
     try:
@@ -626,6 +639,7 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
             if tailer.rotated:
                 # A new file may use different columns/fields.
                 header_line = None
+                zeek_header = {}
             if new_lines:
                 if fmt == "csv":
                     if header_line is None:
@@ -648,10 +662,12 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
                     buffer.extend(normalize_events(_parse_events_from_lines(new_lines, "json")))
                 elif fmt == "zeek":
                     for line in new_lines:
-                        if line.startswith("#fields"):
-                            header_line = line
-                    if header_line:
-                        data = [header_line] + [
+                        if line.startswith("#separator"):
+                            zeek_header["separator"] = line
+                        elif line.startswith("#fields"):
+                            zeek_header["fields"] = line
+                    if zeek_header.get("fields"):
+                        data = list(zeek_header.values()) + [
                             ln for ln in new_lines if not ln.startswith("#") and ln.strip()
                         ]
                         buffer.extend(normalize_events(_parse_events_from_lines(data, "zeek")))
@@ -1010,7 +1026,7 @@ def campaigns_cmd(inputs, min_hosts, relax, output_format, output):
         for campaign in results:
             interval = campaign.interval_seconds
             lines.append(
-                f"| {clean(campaign.key)} | {len(campaign.hosts)} | {len(campaign.findings)} | "
+                f"| {clean(campaign.key).replace('|', chr(92) + '|')} | {len(campaign.hosts)} | {len(campaign.findings)} | "
                 f"{campaign.max_score:.1f} | {campaign.avg_score:.1f} | "
                 f"{interval if interval is not None else '-'} | {', '.join(campaign.techniques) or '-'} |"
             )

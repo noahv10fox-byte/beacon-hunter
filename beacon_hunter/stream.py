@@ -38,7 +38,6 @@ class LineTailer:
         self._buffer = ""
         self._identity = None
         self._prefix = b""
-        self._prefix = b""
         self._prefix_len = 256
 
     def read_new(self) -> List[str]:
@@ -107,4 +106,3 @@ class LineTailer:
                 self._prefix = fh.read(n)
         except OSError:
             self._prefix = b""
-

@@ -26,7 +26,7 @@ _ALLOW_NAN = False
 def _finite(value, default: float = 0.0) -> float:
     try:
         v = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return v if math.isfinite(v) else default
 

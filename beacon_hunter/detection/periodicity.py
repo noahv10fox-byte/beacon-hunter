@@ -93,6 +93,24 @@ def analyze_periodicity(
     jitter_min_ratio: float = 0.70,
 ) -> PeriodicityResult:
     """Analyze periodicity including jitter-tolerant detection."""
+    # Guard against malformed config values: a huge int literal would raise
+    # OverflowError in the interval arithmetic below instead of just being
+    # clamped to a sane tolerance.
+    try:
+        jitter_tolerance = float(jitter_tolerance)
+    except (TypeError, ValueError, OverflowError):
+        jitter_tolerance = 0.20
+    if not math.isfinite(jitter_tolerance):
+        jitter_tolerance = 0.20
+    jitter_tolerance = min(max(jitter_tolerance, 0.0), 0.99)
+    try:
+        jitter_min_ratio = float(jitter_min_ratio)
+    except (TypeError, ValueError, OverflowError):
+        jitter_min_ratio = 0.70
+    if not math.isfinite(jitter_min_ratio):
+        jitter_min_ratio = 0.70
+    jitter_min_ratio = min(max(jitter_min_ratio, 0.0), 1.0)
+
     result = PeriodicityResult(sample_count=len(events))
     if len(events) < 2:
         return result

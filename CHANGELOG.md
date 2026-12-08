@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 [SemVer](https://semver.org/).
 
+## [0.3.2] - 2026-12-08
+
+### Fixed
+- Streaming CSV mode now detects alternative delimiters (semicolon, tab, pipe
+  and space) instead of assuming commas.
+- Streaming Zeek mode honors `host`/`server_name` for destination grouping and
+  the `#separator` directive.
+- Object-valued JSON `user_agent` fields are coerced to text before signal
+  computation instead of raising `TypeError`.
+- Relaxed campaign grouping no longer collapses unrelated domains under bare
+  public suffixes such as `co.uk` or `com.au`.
+- Log rotation is detected through inode and prefix checks, so a replacement
+  file larger than the previous offset no longer has its prefix skipped.
+- `Finding.from_dict()` validates malformed numeric, periodicity and signal
+  fields (including `NaN`/`Infinity`) instead of crashing or emitting invalid
+  JSON.
+- Malformed YAML config values (wrong type, unparseable number, invalid
+  timezone offset, scalar where a list is expected) fall back to safe defaults
+  instead of raising `TypeError`/`ValueError` during analysis.
+- `parse_ts()` and related numeric helpers no longer raise `OverflowError` on
+  pathologically large integers.
+- Campaign Markdown output escapes `|` in destination names.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

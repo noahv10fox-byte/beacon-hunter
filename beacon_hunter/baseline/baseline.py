@@ -16,7 +16,7 @@ def _finite(value) -> Optional[float]:
     """Return a finite float, or None for non-numeric/NaN/inf values."""
     try:
         v = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return v if math.isfinite(v) else None
 

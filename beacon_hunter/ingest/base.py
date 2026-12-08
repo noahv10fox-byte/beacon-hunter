@@ -45,7 +45,7 @@ def _from_epoch(value: float) -> Optional[datetime]:
     """Convert an epoch (seconds or milliseconds) to a UTC datetime, safely."""
     try:
         val = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(val):
         return None

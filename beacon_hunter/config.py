@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from dataclasses import dataclass, field
+from dataclasses import MISSING, dataclass, field, fields
 from datetime import timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, List, Optional
@@ -13,6 +13,30 @@ try:
     import yaml
 except ImportError:  # pragma: no cover
     yaml = None
+
+
+def _coerce_number(value, caster, default):
+    """Coerce a YAML scalar to int/float, falling back to a known-good default.
+
+    Values that are already numeric are kept as-is so downstream validation can
+    reject out-of-range values (a huge int literal must not silently become the
+    default). Only strings and unusable types are converted or replaced.
+    """
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        try:
+            return caster(value)
+        except (ValueError, OverflowError):
+            return default
+    if isinstance(value, str):
+        try:
+            return caster(float(value))
+        except (TypeError, ValueError, OverflowError):
+            return default
+    return default
 
 
 def resolve_timezone(name: str) -> tzinfo:
@@ -33,8 +57,15 @@ def resolve_timezone(name: str) -> tzinfo:
     match = re.fullmatch(r"([+-])(\d{1,2})(?::?(\d{2}))?", candidate)
     if match:
         sign, hours, minutes = match.groups()
-        delta = timedelta(hours=int(hours), minutes=int(minutes or 0))
-        return timezone(-delta if sign == "-" else delta)
+        h, m = int(hours), int(minutes or 0)
+        # timezone() rejects offsets outside (-24h, 24h); fall back to UTC.
+        if h > 23 or m > 59:
+            return timezone.utc
+        delta = timedelta(hours=h, minutes=m)
+        try:
+            return timezone(-delta if sign == "-" else delta)
+        except ValueError:
+            return timezone.utc
     return timezone.utc
 
 
@@ -90,8 +121,21 @@ class Config:
     output_file: Optional[str] = None
 
     def __post_init__(self) -> None:
-        """Coerce obviously-wrong scalar types from YAML (e.g. quoted numbers)."""
-        self.tz = resolve_timezone(self.timezone if isinstance(self.timezone, str) else "UTC")
+        """Coerce obviously-wrong scalar types from YAML (e.g. quoted numbers).
+
+        Malformed values fall back to the dataclass default. Leaving them as
+        strings would later raise ``TypeError`` in comparisons/arithmetic such
+        as ``len(events) < config.min_samples`` or ``score >= config.min_score``.
+        """
+        if not isinstance(self.timezone, str):
+            self.timezone = "UTC"
+        self.tz = resolve_timezone(self.timezone)
+        defaults = {}
+        for f in fields(self):
+            if f.default is not MISSING:
+                defaults[f.name] = f.default
+            elif f.default_factory is not MISSING:  # type: ignore[misc]
+                defaults[f.name] = f.default_factory()
         int_fields = (
             "min_score",
             "baseline_window_days",
@@ -111,30 +155,40 @@ class Config:
             "stream_poll_seconds",
         )
         for name in int_fields:
-            val = getattr(self, name)
-            if isinstance(val, str):
-                try:
-                    setattr(self, name, int(float(val)))
-                except (ValueError, TypeError):
-                    pass
+            setattr(self, name, _coerce_number(getattr(self, name), int, defaults[name]))
         for name in float_fields:
-            val = getattr(self, name)
-            if isinstance(val, str):
-                try:
-                    setattr(self, name, float(val))
-                except (ValueError, TypeError):
-                    pass
-        # Normalize port lists to ints if they came in as strings
+            setattr(self, name, _coerce_number(getattr(self, name), float, defaults[name]))
+        # Normalize list-typed config keys; a scalar is accepted as a one-item
+        # list, and unusable entries are dropped so ``in`` checks never fail.
         for name in ("unusual_ports", "common_ports", "business_days"):
-            val = getattr(self, name)
-            if isinstance(val, (list, tuple)):
-                coerced = []
-                for item in val:
-                    try:
-                        coerced.append(int(item))
-                    except (ValueError, TypeError):
-                        coerced.append(item)
-                setattr(self, name, coerced)
+            raw = getattr(self, name)
+            scalar = isinstance(raw, (int, str)) and not isinstance(raw, bool)
+            if scalar:
+                raw = [raw]
+            if not isinstance(raw, (list, tuple, set)):
+                raw = defaults[name]
+            coerced = []
+            for item in raw:
+                try:
+                    coerced.append(int(item))
+                except (TypeError, ValueError):
+                    continue
+            if scalar and not coerced:
+                coerced = list(defaults[name])
+            setattr(self, name, coerced)
+        # String-list keys: a scalar means a one-item list, never a string that
+        # would be iterated character by character in pattern matching.
+        for name in ("allowlist", "ioc_domains", "ioc_ips"):
+            raw = getattr(self, name)
+            if isinstance(raw, str):
+                raw = [raw]
+            if not isinstance(raw, (list, tuple, set)):
+                raw = defaults[name]
+            setattr(
+                self,
+                name,
+                [str(item).strip() for item in raw if item is not None and str(item).strip()],
+            )
 
     @classmethod
     def from_file(cls, path: str) -> "Config":
