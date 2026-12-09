@@ -39,7 +39,7 @@ def _finding():
 
 
 def test_version_is_not_stale():
-    assert __version__ == "0.3.2"
+    assert __version__ == "0.3.3"
 
 
 def test_json_report(tmp_path):
