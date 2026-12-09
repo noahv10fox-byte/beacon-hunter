@@ -30,7 +30,7 @@ def test_irregular_not_periodic():
     base = datetime(2026, 12, 6, 10, 0, 0, tzinfo=timezone.utc)
     events = []
     t = 0
-    for i in range(20):
+    for _i in range(20):
         t += random.randint(10, 300)
         events.append(
             Event(
