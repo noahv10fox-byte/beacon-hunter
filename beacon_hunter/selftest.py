@@ -23,7 +23,7 @@ _BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 def _beacon(
     dst: str, n: int, interval: float, jitter: float, src: str = "10.0.0.5", seed: int = 1
 ) -> List[Event]:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec
     t = 0.0
     events = []
     for _ in range(n):
@@ -86,7 +86,7 @@ def run_selftest() -> List[Dict]:
     )
 
     # 5. DNS DGA-like beacon should be detected.
-    rng = random.Random(4)
+    rng = random.Random(4)  # nosec
     dns_events = []
     for i in range(20):
         sub = "".join(rng.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(30))

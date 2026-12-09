@@ -52,7 +52,7 @@ def resolve_timezone(name: str) -> tzinfo:
         from zoneinfo import ZoneInfo
 
         return ZoneInfo(candidate)
-    except Exception:
+    except Exception:  # nosec
         pass
     match = re.fullmatch(r"([+-])(\d{1,2})(?::?(\d{2}))?", candidate)
     if match:

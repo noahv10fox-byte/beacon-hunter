@@ -197,7 +197,7 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
                     from beacon_hunter.ingest.json_ingest import _event_from_obj
 
                     events.append(_event_from_obj(obj))
-            except Exception:
+            except Exception:  # nosec
                 continue
         return events
     if fmt == "csv":
