@@ -18,7 +18,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - Do not use it to monitor individuals without proper authorization and legal basis.
 - Treat all findings as hypotheses requiring investigation, not as proof.
 
-## Features (v0.4)
+## Features (v0.5)
 
 - **Multi-source ingest**: CSV (comma/semicolon/tab/pipe/space auto-detected), JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log; transparent `.gz` decompression; multiple input files per run.
 - **Works with real exports out of the box**: column synonyms for generic proxies, Cloudflare Logpush CSV, Palo Alto, Fortinet and AWS VPC Flow Logs (space-delimited, `srcaddr`/`dstaddr`/`dstport`).
@@ -126,6 +126,15 @@ beacon-hunter ack findings.json --min-score 70 --reason "known SaaS" -o ack.json
 # Group findings by destination shared across several hosts (campaign view)
 beacon-hunter campaigns findings.json --relax -f markdown -o campaigns.md
 
+# Exclude known destinations from a YAML/JSON allowlist (recorded as suppressed)
+beacon-hunter analyze ./logs/proxy.csv --allowlist ./allowlist.yml -f json -o findings.json
+
+# Build a baseline of known destinations from a saved report
+beacon-hunter baseline --input findings.json --output baseline.yml
+
+# Warn only about destinations not present in that baseline
+beacon-hunter analyze ./logs/proxy.csv --baseline baseline.yml
+
 # Build a baseline from historical telemetry
 beacon-hunter baseline ./logs/clean.csv --format csv -o baseline.json
 
@@ -170,7 +179,7 @@ Bundled samples and what they demonstrate (`examples/`):
 
 Scores are heuristics: they rank investigation candidates, they are not proof.
 
-False positives that remain: legitimate automated pollers (health checks, telemetry agents) that use one HTTP method/status code with constant payload sizes can still score like beacons; allowlist or baseline them.
+False positives that remain: novel C2 that rotates method or payload per request, and destinations not yet in the allowlist/baseline. Allowlist or baseline known destinations; first-seen destinations still need triage.
 
 ## Exit codes
 

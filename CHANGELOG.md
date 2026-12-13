@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 [SemVer](https://semver.org/).
 
+## [0.5.0] - 2026-12-13
+
+### Added
+- `--allowlist FILE` (YAML/JSON) for `analyze`: known destinations are removed
+  from findings and recorded as `suppressed` with their reason in JSON reports.
+- `baseline --input findings.json --output baseline.yml`: save current
+  destinations with fingerprints; `--baseline baseline.yml` later warns only
+  about destinations not present in that baseline.
+- Clear errors for missing allowlist/baseline files, invalid YAML/JSON and
+  malformed host entries.
+
+### Changed
+- JSON report `schema_version` is now `1.2`.
+
 ## [0.4.0] - 2026-12-13
 
 ### Added

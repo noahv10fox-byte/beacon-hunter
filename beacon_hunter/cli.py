@@ -11,9 +11,10 @@ import sys
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import click
+import yaml
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
@@ -42,7 +43,7 @@ from beacon_hunter.reporting.ndjson_report import write_ndjson
 from beacon_hunter.reporting.sarif import write_sarif
 from beacon_hunter.safe import clean
 from beacon_hunter.stream import LineTailer
-from beacon_hunter.suppress import fingerprint_of, is_suppressed, load_suppressions
+from beacon_hunter.suppress import finding_fingerprint, fingerprint_of, is_suppressed, load_suppressions
 
 
 def _force_utf8_console() -> None:
@@ -115,6 +116,163 @@ def _load_baseline(baseline_path):
         return Baseline.load(baseline_path)
     except (ValueError, OSError) as exc:
         raise click.ClickException(f"Could not read baseline {baseline_path}: {exc}") from exc
+
+
+def _load_yaml_or_json(path: str):
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        try:
+            return yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            raise click.ClickException(f"{path} is not valid JSON or YAML: {exc}") from exc
+    except OSError as exc:
+        raise click.ClickException(f"Could not read {path}: {exc}") from exc
+
+
+def _normalize_allowlist_entry(item) -> dict:
+    host: Any = None
+    if isinstance(item, str):
+        host = item.strip()
+        port = None
+        note = "allowlisted"
+        if ":" in host and "::" not in host:
+            left, right = host.rsplit(":", 1)
+            if right.isdigit():
+                host = left
+                port = int(right)
+    elif isinstance(item, dict):
+        host = (
+            item.get("host")
+            or item.get("destination")
+            or item.get("domain")
+            or item.get("hostname")
+            or item.get("ip")
+            or item.get("dst")
+        )
+        port = item.get("port", item.get("dst_port"))
+        note = (
+            item.get("note")
+            or item.get("reason")
+            or item.get("comment")
+            or item.get("description")
+            or "allowlisted"
+        )
+    else:
+        raise click.ClickException("allowlist entries must be strings or objects")
+    if not isinstance(host, str) or not host.strip():
+        raise click.ClickException("allowlist entry is missing a host")
+    host = str(host).strip()
+    if any(ch.isspace() for ch in host):
+        raise click.ClickException(f"invalid host in allowlist: {host!r}")
+    if host.startswith("*."):
+        suffix = host[2:]
+        if not suffix or any(ch.isspace() for ch in suffix):
+            raise click.ClickException(f"invalid host in allowlist: {host!r}")
+    elif "/" in host:
+        try:
+            import ipaddress
+
+            ipaddress.ip_network(host, strict=False)
+        except ValueError as exc:
+            raise click.ClickException(f"invalid host/CIDR in allowlist: {host!r}") from exc
+    else:
+        if not all(c.isalnum() or c in ".-_:" for c in host):
+            raise click.ClickException(f"invalid host in allowlist: {host!r}")
+    if port is not None:
+        try:
+            port = int(port)
+        except (TypeError, ValueError) as exc:
+            raise click.ClickException(f"invalid port in allowlist: {port!r}") from exc
+        if port < 0 or port > 65535:
+            raise click.ClickException(f"invalid port in allowlist: {port!r}")
+    return {"host": host, "port": port, "reason": str(note)}
+
+
+def _load_allowlist(path: str) -> list:
+    data = _load_yaml_or_json(path)
+    raw: Any = None
+    if isinstance(data, dict):
+        if (
+            "host" in data
+            or "destination" in data
+            or "domain" in data
+            or "hostname" in data
+            or "ip" in data
+            or "dst" in data
+        ):
+            raw = [data]
+        elif "allowlist" in data:
+            raw = data.get("allowlist")
+        elif "entries" in data:
+            raw = data.get("entries")
+        elif "destinations" in data:
+            raw = data.get("destinations")
+        else:
+            raw = [{"host": k, **(v if isinstance(v, dict) else {"note": v})} for k, v in data.items()]
+    elif isinstance(data, list):
+        raw = data
+    else:
+        raise click.ClickException(f"{path}: top-level value must be a list or object")
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise click.ClickException(f"{path}: allowlist entries must be a list")
+    return [_normalize_allowlist_entry(item) for item in raw]
+
+
+def _allowlist_matches(entry: dict, finding: Finding) -> bool:
+    host = entry["host"].lower()
+    dst = (finding.dst or "").lower()
+    if host.startswith("*."):
+        suffix = host[2:]
+        matched = dst == suffix or dst.endswith("." + suffix)
+    elif "/" in host:
+        try:
+            import ipaddress
+
+            network = ipaddress.ip_network(host, strict=False)
+            ip = ipaddress.ip_address(dst)
+            matched = ip.version == network.version and ip in network
+        except ValueError:
+            matched = dst == host
+    else:
+        matched = dst == host
+    if not matched:
+        return False
+    if entry.get("port") is not None and entry["port"] != finding.dst_port:
+        return False
+    return True
+
+
+def _load_findings_baseline(path: str) -> set:
+    data = _load_yaml_or_json(path)
+    items: list = []
+    if isinstance(data, dict):
+        items = data.get("destinations") or data.get("fingerprints") or data.get("entries") or []
+    elif isinstance(data, list):
+        items = data
+    else:
+        raise click.ClickException(f"{path}: invalid baseline format")
+    out = set()
+    for item in items:
+        if isinstance(item, str):
+            out.add(item.strip().lower())
+        elif isinstance(item, dict):
+            fp = item.get("fingerprint") or item.get("id")
+            if isinstance(fp, str) and fp.strip():
+                out.add(fp.strip().lower())
+            else:
+                src_ip = item.get("src_ip") or item.get("source") or ""
+                dst = item.get("dst") or item.get("destination") or item.get("host")
+                port = item.get("dst_port", item.get("port"))
+                proto = item.get("proto") or item.get("protocol") or "tcp"
+                if isinstance(dst, str) and dst.strip() and isinstance(src_ip, str):
+                    out.add(finding_fingerprint(src_ip, dst, port, proto))
+    if not out and items:
+        raise click.ClickException(f"{path}: no usable fingerprints found")
+    return out
 
 
 def _infer_format(path: str) -> str:
@@ -285,11 +443,16 @@ def _analyze_groups(events: List[Event], config: Config, baseline: Optional[Base
 
 
 def _write_report(
-    findings: List[Finding], fmt: str, output: Optional[str], min_score: int, limit: Optional[int] = None
+    findings: List[Finding],
+    fmt: str,
+    output: Optional[str],
+    min_score: int,
+    limit: Optional[int] = None,
+    suppressed: Optional[List] = None,
 ) -> None:
     if fmt == "json":
         out_path = output or "findings.json"
-        write_json(findings, out_path, min_score=min_score)
+        write_json(findings, out_path, min_score=min_score, suppressed=suppressed)
         console.print(f"[green]JSON report written to {out_path}[/green]")
     elif fmt == "sarif":
         out_path = output or "findings.sarif"
@@ -366,6 +529,13 @@ def main():
     "--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)"
 )
 @click.option(
+    "--allowlist",
+    "allowlist_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="Allowlist file (YAML/JSON) of known destinations to suppress",
+)
+@click.option(
     "-f",
     "--output-format",
     type=click.Choice(["table", "json", "ndjson", "sarif", "html", "markdown", "csv"]),
@@ -419,6 +589,7 @@ def analyze(
     ioc_list,
     ioc_files,
     allow_list,
+    allowlist_path,
     output_format,
     output,
     fail_on,
@@ -448,6 +619,7 @@ def analyze(
         config.ioc_domains.extend(_load_ioc_file(ioc_path))
     if allow_list:
         config.allowlist.extend(list(allow_list))
+    allowlist_entries = _load_allowlist(allowlist_path) if allowlist_path else []
     if tz_name:
         config.timezone = tz_name
         config.tz = resolve_timezone(tz_name)
@@ -468,7 +640,19 @@ def analyze(
         console.print("[yellow]No valid events parsed.[/yellow]")
         sys.exit(0 if allow_empty else 3)
 
-    baseline = _load_baseline(baseline_path) if baseline_path else None
+    baseline = None
+    findings_baseline_fps = None
+    if baseline_path:
+        try:
+            data = _load_yaml_or_json(baseline_path)
+        except click.ClickException:
+            raise
+        if isinstance(data, dict) and (
+            "known_destinations" in data or "typical_intervals" in data or "src_known_dsts" in data
+        ):
+            baseline = _load_baseline(baseline_path)
+        else:
+            findings_baseline_fps = _load_findings_baseline(baseline_path)
     findings = _analyze_groups(events, config, baseline)
     if exclude_patterns:
         compiled = []
@@ -478,7 +662,32 @@ def analyze(
             except re.error as exc:
                 raise click.BadParameter(f"invalid --exclude regex {pattern!r}: {exc}") from exc
         findings = [f for f in findings if not any(p.search(f.dst) or p.search(f.src_ip) for p in compiled)]
-    findings, suppressed_count = _filter_suppressed(findings, ack_file)
+    allowlist_suppressed = []
+    if allowlist_entries:
+        kept = []
+        for f in findings:
+            matched = None
+            for entry in allowlist_entries:
+                if _allowlist_matches(entry, f):
+                    matched = entry
+                    break
+            if matched:
+                allowlist_suppressed.append((f, matched["reason"]))
+            else:
+                kept.append(f)
+        findings = kept
+    findings, ack_suppressed_count = _filter_suppressed(findings, ack_file)
+    if allowlist_suppressed:
+        console.print(f"[dim]{len(allowlist_suppressed)} finding(s) suppressed by allowlist[/dim]")
+    if ack_suppressed_count:
+        console.print(f"[dim]{ack_suppressed_count} finding(s) hidden by ack file[/dim]")
+    if findings_baseline_fps is not None:
+        new_findings = [f for f in findings if fingerprint_of(f).lower() not in findings_baseline_fps]
+        if new_findings:
+            for f in new_findings:
+                console.print(f"[yellow]New destination not in baseline: {f.dst} ({f.src_ip})[/yellow]")
+        else:
+            console.print("[green]All destinations are already in the baseline.[/green]")
     rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
     if rank == 0:
         actionable = []
@@ -489,13 +698,11 @@ def analyze(
             if f.score >= config.min_score and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
         ]
 
-    _write_report(findings, output_format, output, config.min_score, top)
+    _write_report(findings, output_format, output, config.min_score, top, suppressed=allowlist_suppressed)
 
-    if suppressed_count:
-        console.print(f"[dim]{suppressed_count} finding(s) hidden by ack file[/dim]")
-
+    total_suppressed = len(allowlist_suppressed) + ack_suppressed_count
     if metrics_out:
-        write_prometheus(findings, metrics_out, min_score=config.min_score, suppressed=suppressed_count)
+        write_prometheus(findings, metrics_out, min_score=config.min_score, suppressed=total_suppressed)
         console.print(f"[green]Metrics written to {metrics_out}[/green]")
 
     if actionable:
@@ -786,12 +993,44 @@ def config_check(config_path):
 
 
 @main.command()
-@click.argument("paths", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
+@click.argument("paths", nargs=-1, required=False, type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv")
+@click.option(
+    "--input",
+    "input_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="Findings JSON to convert into a baseline",
+)
 @click.option("--output", "-o", type=click.Path(dir_okay=False), default="baseline.json")
 @click.option("--window-days", type=int, default=7)
-def baseline(paths, fmt, output, window_days):
-    """Build a baseline from historical telemetry."""
+def baseline(paths, fmt, input_path, output, window_days):
+    """Build a baseline from historical telemetry or a saved findings report."""
+    if input_path:
+        findings = _read_findings_file(input_path)
+        seen = set()
+        entries = []
+        for f in findings:
+            fp = fingerprint_of(f)
+            if fp in seen:
+                continue
+            seen.add(fp)
+            entries.append(
+                {
+                    "src_ip": f.src_ip,
+                    "dst": f.dst,
+                    "dst_port": f.dst_port,
+                    "proto": f.proto,
+                    "fingerprint": fp,
+                }
+            )
+        data = {"destinations": entries}
+        with open(output, "w", encoding="utf-8") as fh:
+            yaml.safe_dump(data, fh, sort_keys=False, allow_unicode=True)
+        console.print(f"[green]Baseline saved to {output} ({len(entries)} destinations)[/green]")
+        return
+    if not paths:
+        raise click.ClickException("provide input files or --input")
     events = normalize_events([e for p in paths for e in _load_events(p, fmt)])
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
@@ -863,7 +1102,20 @@ def _read_findings_file(input_path: str) -> List[Finding]:
 def report_cmd(input, output_format, output, min_score):
     """Re-render a saved findings JSON into another format (no re-detection)."""
     findings = _read_findings_file(input)
-    _write_report(findings, output_format, output, min_score)
+    suppressed = []
+    try:
+        raw = json.loads(Path(input).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raw = {}
+    for item in (raw.get("suppressed") if isinstance(raw, dict) else []) or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            f = Finding.from_dict(item)
+        except Exception:  # nosec
+            continue
+        suppressed.append((f, item.get("suppressed_reason", "allowlisted")))
+    _write_report(findings, output_format, output, min_score, suppressed=suppressed)
 
 
 @main.command("ack")
