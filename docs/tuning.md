@@ -34,6 +34,7 @@ counterfactual score, which is the fastest way to understand a surprising number
 | `burst_pattern` | 0.05 | many events in a short window followed by silence |
 | `small_payload` | 0.05 | small, uniform request/response sizes |
 | `time_window` | 0.05 | communication concentrated outside business hours |
+| `request_uniformity` | 0.08 | repeated HTTP method/status code and uniform payload size (scripted beacon) |
 
 Business hours use `business_hours_start`, `business_hours_end`,
 `business_days` **in the configured timezone** (`timezone:` or `--tz`).

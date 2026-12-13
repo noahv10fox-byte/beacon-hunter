@@ -254,6 +254,80 @@ def compute_signals(
         )
     )
 
+    # 10b. Request/response uniformity: scripted beacons repeat the same
+    # method, status code and payload size, while legitimate telemetry varies.
+    methods = [str(e.method) for e in events if e.method]
+    statuses = [e.status_code for e in events if e.status_code is not None]
+    uniformity_applicable = bool(methods or statuses)
+    uniformity_score = 0.0
+    uniformity_evidence = "no HTTP method/status data"
+    if uniformity_applicable:
+        components = []
+        if methods:
+            distinct_methods = len(set(methods))
+            if distinct_methods <= 1:
+                components.append(100.0)
+                method_ev = f"single method ({methods[0]})"
+            elif distinct_methods <= 2:
+                components.append(40.0)
+                method_ev = f"{distinct_methods} distinct methods"
+            else:
+                components.append(0.0)
+                method_ev = f"{distinct_methods} distinct methods (varied)"
+        else:
+            method_ev = "no method data"
+        if statuses:
+            distinct_statuses = len(set(statuses))
+            if distinct_statuses <= 1:
+                components.append(100.0)
+                status_ev = f"single status ({statuses[0]})"
+            elif distinct_statuses <= 2:
+                components.append(40.0)
+                status_ev = f"{distinct_statuses} distinct statuses"
+            else:
+                components.append(0.0)
+                status_ev = f"{distinct_statuses} distinct statuses (varied)"
+        else:
+            status_ev = "no status data"
+        # Payload consistency only when HTTP context is present.
+        sent_vals = [e.bytes_sent for e in events]
+        recv_vals = [e.bytes_received for e in events]
+
+        def _cv(vals):
+            if len(vals) < 2:
+                return 0.0
+            m = sum(vals) / len(vals)
+            if m <= 0:
+                return 0.0
+            var = sum((x - m) ** 2 for x in vals) / len(vals)
+            return (var**0.5) / m
+
+        sent_cv = _cv(sent_vals)
+        recv_cv = _cv(recv_vals)
+        if sent_vals or recv_vals:
+            if sent_cv <= 0.05 and recv_cv <= 0.05:
+                components.append(100.0)
+                payload_ev = f"uniform payload (cv sent={sent_cv:.3f}, recv={recv_cv:.3f})"
+            elif sent_cv <= 0.2 and recv_cv <= 0.2:
+                components.append(60.0)
+                payload_ev = f"mostly uniform payload (cv sent={sent_cv:.3f}, recv={recv_cv:.3f})"
+            else:
+                components.append(0.0)
+                payload_ev = f"variable payload (cv sent={sent_cv:.3f}, recv={recv_cv:.3f})"
+        else:
+            payload_ev = "no payload data"
+        uniformity_score = sum(components) / len(components) if components else 0.0
+        uniformity_evidence = "; ".join(x for x in (method_ev, status_ev, payload_ev) if x)
+    ss.signals.append(
+        Signal(
+            name="request_uniformity",
+            score=uniformity_score,
+            weight=0.08,
+            evidence=uniformity_evidence,
+            applicable=uniformity_applicable,
+        )
+    )
+
     # 10. Time-window signal: beacons operating only during business hours are stealthier
     bh_count = sum(1 for e in events if e.ts is not None and _is_business_hours(e.ts, config))
     bh_ratio = bh_count / len(events) if events else 0.0

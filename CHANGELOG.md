@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 [SemVer](https://semver.org/).
 
+## [0.4.0] - 2026-12-13
+
+### Added
+- `request_uniformity` signal: repeated HTTP method/status code and uniform
+  payload size raise the score (scripted beacon), while varied telemetry lowers
+  it. Applies only when method/status data is present.
+- Top-level `schema_version` (`1.1`) in JSON and DNS JSON reports.
+- `examples/sample_http_beacon.csv` demonstrating the new signal.
+
+### Notes
+- False positives remain: legitimate automated pollers that use a single HTTP
+  method and status code with constant payload sizes (e.g. health checks) still
+  score like beacons; allowlist or baseline them.
+
 ## [0.3.2] - 2026-12-08
 
 ### Fixed

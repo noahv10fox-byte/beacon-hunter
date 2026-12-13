@@ -18,7 +18,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - Do not use it to monitor individuals without proper authorization and legal basis.
 - Treat all findings as hypotheses requiring investigation, not as proof.
 
-## Features (v0.3)
+## Features (v0.4)
 
 - **Multi-source ingest**: CSV (comma/semicolon/tab/pipe/space auto-detected), JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log; transparent `.gz` decompression; multiple input files per run.
 - **Works with real exports out of the box**: column synonyms for generic proxies, Cloudflare Logpush CSV, Palo Alto, Fortinet and AWS VPC Flow Logs (space-delimited, `srcaddr`/`dstaddr`/`dstport`).
@@ -26,6 +26,8 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Jitter-tolerant detection**: flags beacons with variable intervals using a configurable jitter tolerance (`jitter_tolerance`, `jitter_min_ratio`) and autocorrelation.
 - **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
 - **Context signals**: destination novelty (global + "new destination from this host"), internal IOC reputation lists, rare/uncommon user-agent, unusual port, volume anomaly, interval deviation, burst-then-silence, small payload, and business-hours time-window signal.
+- **JSON schema version**: JSON reports carry a top-level `schema_version` (`1.1`) so consumers can detect format changes; new fields are added without breaking older readers.
+- **Request uniformity signal**: repeated HTTP method/status code and uniform payload size raise the score (scripted beacon), while varied telemetry lowers it; only applies when method/status data exists.
 - **Confidence classification**: each finding carries a `confidence` (high/medium/low) combining score, periodicity, and IOC reputation.
 - **MITRE ATT&CK annotation**: each finding is tagged with conservative ATT&CK techniques (T1071 / T1071.001 / T1071.004, T1571, T1105, T1568.002) in JSON, SARIF, CSV, Markdown, HTML and the console.
 - **DNS beaconing module**: detects periodic DNS queries plus DGA-like indicators (long/high-entropy subdomains, many unique subdomains under a base domain).
@@ -164,8 +166,11 @@ Bundled samples and what they demonstrate (`examples/`):
 | `sample_jitter.csv` | Beacon whose interval varies +/-15% (evades strict CV) | `jitter-c2.example.com` 84.5 (B, medium) |
 | `sample_highjitter.csv` | Traffic too irregular to call a beacon | `highjitter-c2.example.com` 56.5 (D, low) |
 | `sample_dns.csv` | Periodic DNS queries with long, high-entropy labels | `evil-dga.com` 100.0 (high, DGA signals) |
+| `sample_http_beacon.csv` | Periodic POSTs with identical status code and payload | `http-beacon.example.com` 84.5 (B, medium, request_uniformity 100) |
 
 Scores are heuristics: they rank investigation candidates, they are not proof.
+
+False positives that remain: legitimate automated pollers (health checks, telemetry agents) that use one HTTP method/status code with constant payload sizes can still score like beacons; allowlist or baseline them.
 
 ## Exit codes
 
@@ -251,7 +256,7 @@ stream_window_seconds: 3600
 1. **Ingest**: parse telemetry into normalized events (timestamp, src, dst, port, proto, bytes, user-agent, ...).
 2. **Group**: aggregate events by (src_ip, dst, dst_port, proto).
 3. **Periodicity**: compute intervals between consecutive events; calculate mean, std, coefficient of variation (CV). Low CV = strict periodic. A configurable jitter tolerance and autocorrelation catch jittered beacons.
-4. **Context signals**: allowlist/baseline novelty (including "new destination from this host"), IOC reputation, user-agent novelty, unusual port, volume anomaly, interval deviation vs baseline, burst-then-silence, small payload, and business-hours window.
+4. **Context signals**: allowlist/baseline novelty (including "new destination from this host"), IOC reputation, user-agent novelty, unusual port, volume anomaly, interval deviation vs baseline, burst-then-silence, small payload, business-hours window, and request uniformity (method/status/payload).
 5. **Score & confidence**: weighted combination of signals into a 0-100 score plus a confidence label (high/medium/low) that combines periodicity, score, and IOC reputation. Signals that cannot be evaluated (no baseline, no user-agent data) are reported as `applicable: false` and excluded from the average, so missing context never lowers an otherwise strong detection.
 6. **DNS module**: groups DNS queries by (src, base domain) and flags periodic + DGA-like patterns (long/high-entropy subdomains, many unique subdomains).
 7. **Report**: findings with evidence (timestamps, intervals, per-signal score breakdown, ATT&CK tags) as table/JSON/SARIF/HTML/CSV/Markdown.

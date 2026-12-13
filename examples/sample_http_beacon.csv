@@ -1,0 +1,13 @@
+timestamp,src_ip,dst,dst_port,proto,bytes_sent,bytes_received,user_agent,method,status_code
+2026-12-06T10:00:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:01:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:02:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:03:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:04:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:05:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:06:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:07:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:08:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:09:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:10:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
+2026-12-06T10:11:00Z,10.0.0.9,http-beacon.example.com,443,tcp,120,80,python-requests/2.31,POST,200
