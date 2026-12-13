@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, List, Optional
 
 try:
-    import yaml
+    import yaml  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
     yaml = None  # type: ignore[assignment]
 
