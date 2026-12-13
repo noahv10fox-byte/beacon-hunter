@@ -716,7 +716,7 @@ def config_check(config_path):
 
     data = {}
     if path:
-        import yaml
+        import yaml  # type: ignore
 
         try:
             data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
