@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import click
-import yaml
+import yaml  # type: ignore
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
