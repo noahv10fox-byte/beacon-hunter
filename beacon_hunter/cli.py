@@ -208,7 +208,7 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
         reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
         if not reader.fieldnames:
             return []
-        mapping = {field: _find_col(reader.fieldnames, field) for field in COLUMN_ALIASES}
+        mapping = {field: _find_col(list(reader.fieldnames), field) for field in COLUMN_ALIASES}
         return [event_from_row(row, mapping, source="csv-stream") for row in reader]
     if fmt == "zeek":
         from beacon_hunter.ingest.base import parse_ts
@@ -246,7 +246,7 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
                 _dst = _host.strip().lower()
             events.append(
                 Event(
-                    ts=parse_ts(row.get("ts")),
+                    ts=parse_ts(row.get("ts")),  # type: ignore[arg-type]
                     src_ip=(row.get("id.orig_h") or "").strip(),
                     dst=_dst,
                     dst_port=to_port(row.get("id.resp_p")),

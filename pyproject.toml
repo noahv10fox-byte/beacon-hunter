@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "beacon-hunter"
-version = "0.3.4"
+version = "0.3.5"
 description = "Detect periodic C2-like beaconing and synthetic communications in authorized network telemetry."
 readme = "README.md"
 license = "MIT"
@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4", "pytest-cov>=4.1", "ruff>=0.4"]
+dev = ["pytest>=7.4", "pytest-cov>=4.1", "ruff>=0.4", "mypy>=1.8"]
 
 [project.urls]
 Homepage = "https://github.com/noahv10fox-byte/beacon-hunter"
@@ -55,7 +55,7 @@ addopts = "-q"
 source = ["beacon_hunter"]
 
 [tool.coverage.report]
-fail_under = 80
+fail_under = 85
 show_missing = true
 skip_covered = true
 

@@ -211,7 +211,7 @@ def event_from_row(row: Dict[str, Any], mapping: Dict[str, Optional[str]], sourc
     method = _clean(row.get(mapping["method"])) if mapping["method"] else None
     status_code = to_int(row.get(mapping["status_code"]) if mapping["status_code"] else None)
     return Event(
-        ts=ts,
+        ts=ts,  # type: ignore[arg-type]
         src_ip=src_ip,
         dst=dst,
         dst_port=dst_port,
@@ -261,7 +261,7 @@ def parse_csv(path: str, delimiter: Optional[str] = None) -> List[Event]:
             if not fieldnames:
                 return events
             try:
-                mapping = {field: _find_col(fieldnames, field) for field in COLUMN_ALIASES}
+                mapping = {field: _find_col(list(fieldnames), field) for field in COLUMN_ALIASES}
             except (ValueError, TypeError):
                 return events
             try:

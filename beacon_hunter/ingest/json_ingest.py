@@ -74,7 +74,7 @@ def _event_from_obj(obj: Dict[str, Any]) -> Event:
         method = None
     status_code = _coerce_int(get("status_code"))
     return Event(
-        ts=ts,
+        ts=ts,  # type: ignore[arg-type]
         src_ip=src_ip,
         dst=dst,
         dst_port=dst_port,

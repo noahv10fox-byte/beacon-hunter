@@ -14,7 +14,7 @@ Reading a growing log file is deceptively tricky:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 #: Cap for a single unterminated line; protects memory on pathological files.
 MAX_PARTIAL_BYTES = 8 * 1024 * 1024
@@ -29,7 +29,7 @@ class LineTailer:
         self.rotations = 0
         self.rotated = False
         self._buffer = ""
-        self._identity = None
+        self._identity: Optional[tuple[int, int]] = None
         self._prefix = b""
         self._prefix_len = 256
 

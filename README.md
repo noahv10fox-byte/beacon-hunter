@@ -317,6 +317,23 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Publicar una versión
+
+1. Actualiza la versión en `pyproject.toml`.
+2. Actualiza `CHANGELOG.md`.
+3. Ejecuta las comprobaciones: `ruff check .`, `ruff format --check .`, `mypy beacon_hunter`,
+   `pytest --cov=beacon_hunter --cov-fail-under=85`.
+4. Commit y push a `main`.
+5. Crea y sube el tag: `git tag v<version> && git push origin v<version>`.
+6. El workflow `release.yml` comprueba la versión contra `pyproject.toml`,
+   construye wheel y sdist, y crea la release de GitHub con ambos artefactos.
+
+## Limits
+
+- Detection is heuristic: scores rank investigation candidates, they are not proof.
+- Only analyzes telemetry you are authorized to access; no network capture.
+- Streaming mode uses a rolling window; very long gaps may be missed.
+
 ## License
 
 MIT

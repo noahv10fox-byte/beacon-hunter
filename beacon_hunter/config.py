@@ -12,7 +12,7 @@ from typing import Any, List, Optional
 try:
     import yaml
 except ImportError:  # pragma: no cover
-    yaml = None
+    yaml = None  # type: ignore[assignment]
 
 
 def _coerce_number(value, caster, default):

@@ -58,14 +58,14 @@ def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event
                     host = row.get("host") or row.get("server_name")
                     if host and host != "-":
                         dst = host.lower()
-                    dst_port = to_port(row.get("id.resp_p"))
+                    dst_port = to_port(row.get("id.resp_p"))  # type: ignore[assignment]
                     proto = (row.get("proto") or "tcp").strip().lower()
                     bytes_sent = to_int(row.get("orig_bytes"), 0) or 0
                     bytes_received = to_int(row.get("resp_bytes"), 0) or 0
 
                 events.append(
                     Event(
-                        ts=ts,
+                        ts=ts,  # type: ignore[arg-type]
                         src_ip=src_ip,
                         dst=dst,
                         dst_port=dst_port,
