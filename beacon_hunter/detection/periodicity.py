@@ -28,6 +28,11 @@ class PeriodicityResult:
     # when the fit is within 2%. A hint for triage, not a scoring input.
     interval_grid: Optional[float] = None
     intervals: List[float] = field(default_factory=list)
+    # Session segmentation: a long gap splits the stream into sessions.
+    session_count: int = 1
+    session_sizes: List[int] = field(default_factory=list)
+    gap_count: int = 0
+    max_gap: float = 0.0
 
     @property
     def is_any_periodic(self) -> bool:
@@ -85,6 +90,57 @@ def _grid_hint(mean: float, cv: float) -> Optional[float]:
     return None
 
 
+def segment_sessions(events, gap_factor: float = 10.0) -> List[List]:
+    """Split events into sessions separated by gaps much larger than the median.
+
+    A gap is an inter-arrival interval greater than ``gap_factor`` times the
+    median interval. Events are sorted by time first. Empty input, a single
+    event and streams where every timestamp is identical all yield one
+    session (or none for empty input) without raising.
+    """
+    if not events:
+        return []
+    try:
+        ordered = sorted(events, key=lambda e: getattr(e, "ts_epoch", e))
+    except Exception:
+        ordered = list(events)
+    if len(ordered) < 2:
+        return [list(ordered)]
+    epochs = [getattr(e, "ts_epoch", e) for e in ordered]
+    gaps = [epochs[i + 1] - epochs[i] for i in range(len(epochs) - 1)]
+    try:
+        median_gap = sorted(gaps)[len(gaps) // 2]
+    except Exception:
+        median_gap = 0.0
+    if not median_gap or median_gap <= 0:
+        return [list(ordered)]
+    threshold = median_gap * float(gap_factor)
+    if not (threshold > 0 and threshold != float("inf")):
+        return [list(ordered)]
+    sessions: List[List] = []
+    current = [ordered[0]]
+    gap_count = 0
+    max_gap_seen = 0.0
+    for i in range(1, len(ordered)):
+        iv = gaps[i - 1]
+        if iv > threshold:
+            sessions.append(current)
+            current = [ordered[i]]
+            gap_count += 1
+            if iv > max_gap_seen:
+                max_gap_seen = iv
+        else:
+            current.append(ordered[i])
+    if current:
+        sessions.append(current)
+    return sessions if sessions else [list(ordered)]
+
+
+# Aliases for callers using other names.
+split_sessions = segment_sessions
+detect_sessions = segment_sessions
+
+
 def analyze_periodicity(
     events: List[Event],
     min_samples: int = 5,
@@ -115,7 +171,48 @@ def analyze_periodicity(
     if len(events) < 2:
         return result
 
-    ts_sorted = sorted(e.ts_epoch for e in events)
+    # Segment into sessions separated by long gaps. If more than one session
+    # exists, keep the most periodic one for scoring so a beacon that pauses
+    # and resumes is not drowned by its own silence.
+    sessions = segment_sessions(events)
+    result.session_count = len(sessions)
+    result.session_sizes = [len(sess) for sess in sessions]
+    if len(sessions) > 1:
+        all_gaps = []
+        ordered = sorted(events, key=lambda e: e.ts_epoch)
+        for i in range(len(ordered) - 1):
+            all_gaps.append(ordered[i + 1].ts_epoch - ordered[i].ts_epoch)
+        if all_gaps:
+            median_gap = sorted(all_gaps)[len(all_gaps) // 2]
+            threshold = median_gap * 10.0 if median_gap > 0 else 0.0
+            big = [g for g in all_gaps if threshold > 0 and g > threshold]
+            result.gap_count = len(big)
+            result.max_gap = max(big) if big else 0.0
+
+    chosen_events = events
+    if len(sessions) > 1:
+        best = None
+        best_cv = None
+        for sess in sessions:
+            if len(sess) < max(2, min_samples):
+                continue
+            sess_ts = sorted(e.ts_epoch for e in sess)
+            ivs = [sess_ts[i + 1] - sess_ts[i] for i in range(len(sess_ts) - 1)]
+            if not ivs:
+                continue
+            m = sum(ivs) / len(ivs)
+            if m <= 0:
+                continue
+            v = sum((x - m) ** 2 for x in ivs) / len(ivs)
+            cv = (v**0.5) / m
+            if best_cv is None or cv < best_cv:
+                best_cv = cv
+                best = sess
+        if best is not None and best_cv is not None and (result.cv is None or best_cv < result.cv):
+            chosen_events = best
+
+    ts_sorted = sorted(e.ts_epoch for e in chosen_events)
+    result.sample_count = len(chosen_events)
     intervals = [ts_sorted[i + 1] - ts_sorted[i] for i in range(len(ts_sorted) - 1)]
     result.intervals = intervals
 

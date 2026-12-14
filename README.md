@@ -24,6 +24,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Works with real exports out of the box**: column synonyms for generic proxies, Cloudflare Logpush CSV, Palo Alto, Fortinet and AWS VPC Flow Logs (space-delimited, `srcaddr`/`dstaddr`/`dstport`).
 - **Periodicity detection**: interval analysis (mean, std, CV, dominant period) per (src, dst, port/proto).
 - **Jitter-tolerant detection**: flags beacons with variable intervals using a configurable jitter tolerance (`jitter_tolerance`, `jitter_min_ratio`) and autocorrelation.
+- **Session-aware periodicity**: a stream split by long gaps is scored on its most periodic session, so beacons that pause and resume are not drowned by their own silence; session counts are reported in JSON.
 - **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
 - **Context signals**: destination novelty (global + "new destination from this host"), internal IOC reputation lists, rare/uncommon user-agent, unusual port, volume anomaly, interval deviation, burst-then-silence, small payload, and business-hours time-window signal.
 - **JSON schema version**: JSON reports carry a top-level `schema_version` (`1.1`) so consumers can detect format changes; new fields are added without breaking older readers.

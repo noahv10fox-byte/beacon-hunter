@@ -103,6 +103,9 @@ class Finding:
                 "is_periodic": self.periodicity.is_periodic,
                 "is_jittered": self.periodicity.is_jittered,
                 "jitter_ratio": round(self.periodicity.jitter_ratio, 3),
+                "session_count": self.periodicity.session_count,
+                "gap_count": self.periodicity.gap_count,
+                "max_gap": round(self.periodicity.max_gap, 2),
             },
             "signals": self.signals.to_dict(),
             "mitre": techniques_for(self),
@@ -133,6 +136,9 @@ class Finding:
             jitter_ratio=_safe_float(p.get("jitter_ratio", 0.0)),
             is_periodic=bool(p.get("is_periodic", False)),
             is_jittered=bool(p.get("is_jittered", False)),
+            session_count=_safe_int(p.get("session_count", 1)) or 1,
+            gap_count=_safe_int(p.get("gap_count", 0)),
+            max_gap=_safe_float(p.get("max_gap", 0.0)),
         )
         signals = SignalSet(
             [

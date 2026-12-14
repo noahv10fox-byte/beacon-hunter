@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
   about destinations not present in that baseline.
 - Clear errors for missing allowlist/baseline files, invalid YAML/JSON and
   malformed host entries.
+- Session-aware periodicity: long gaps split a stream into sessions and the
+  most periodic session is scored, so beacons that pause and resume are not
+  drowned by their own silence. New `segment_sessions` helper
+  (`split_sessions`/`detect_sessions` aliases) with session fields in JSON.
 
 ### Changed
 - JSON report `schema_version` is now `1.2`.

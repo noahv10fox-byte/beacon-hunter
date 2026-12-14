@@ -64,3 +64,37 @@ def test_regularity_score():
     events = _make_events(60, 20)
     result = analyze_periodicity(events, min_samples=5)
     assert result.regularity_score > 90
+
+
+def test_segment_sessions_edge_cases():
+    from datetime import datetime, timedelta, timezone
+
+    from beacon_hunter.detection.periodicity import segment_sessions
+    from beacon_hunter.ingest.base import Event
+
+    # no traffic
+    assert segment_sessions([]) == []
+
+    # two packets -> one session
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    events = [
+        Event(ts=base, src_ip="10.0.0.1", dst="d", dst_port=443),
+        Event(ts=base + timedelta(seconds=60), src_ip="10.0.0.1", dst="d", dst_port=443),
+    ]
+    sessions = segment_sessions(events)
+    assert len(sessions) == 1
+    assert len(sessions[0]) == 2
+
+    # equal timestamps -> one session, no crash
+    events2 = [
+        Event(ts=base, src_ip="10.0.0.1", dst="d", dst_port=443),
+        Event(ts=base, src_ip="10.0.0.1", dst="d", dst_port=443),
+    ]
+    sessions2 = segment_sessions(events2)
+    assert len(sessions2) == 1
+
+    # single destination still works
+    events3 = [
+        Event(ts=base + timedelta(seconds=60 * i), src_ip="10.0.0.1", dst="d", dst_port=443) for i in range(5)
+    ]
+    assert len(segment_sessions(events3)) == 1
