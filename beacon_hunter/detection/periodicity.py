@@ -191,7 +191,7 @@ def analyze_periodicity(
 
     chosen_events = events
     if len(sessions) > 1:
-        best = None
+        best_session = None
         best_cv = None
         for sess in sessions:
             if len(sess) < max(2, min_samples):
@@ -207,9 +207,9 @@ def analyze_periodicity(
             cv = (v**0.5) / m
             if best_cv is None or cv < best_cv:
                 best_cv = cv
-                best = sess
-        if best is not None and best_cv is not None and (result.cv is None or best_cv < result.cv):
-            chosen_events = best
+                best_session = sess
+        if best_session is not None and best_cv is not None and (result.cv is None or best_cv < result.cv):
+            chosen_events = best_session
 
     ts_sorted = sorted(e.ts_epoch for e in chosen_events)
     result.sample_count = len(chosen_events)
