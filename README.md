@@ -27,9 +27,10 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Session-aware periodicity**: a stream split by long gaps is scored on its most periodic session, so beacons that pause and resume are not drowned by their own silence; session counts are reported in JSON.
 - **Baseline learning**: learn normal destinations, per-source known destinations, intervals, volumes, and user-agents from historical telemetry.
 - **Context signals**: destination novelty (global + "new destination from this host"), internal IOC reputation lists, rare/uncommon user-agent, unusual port, volume anomaly, interval deviation, burst-then-silence, small payload, and business-hours time-window signal.
-- **JSON schema version**: JSON reports carry a top-level `schema_version` (`1.3`) so consumers can detect format changes; new fields are added without breaking older readers.
+- **JSON schema version**: JSON reports carry a top-level `schema_version` (`1.4`) so consumers can detect format changes; new fields are added without breaking older readers.
 - **Request uniformity signal**: repeated HTTP method/status code and uniform payload size raise the score (scripted beacon), while varied telemetry lowers it; only applies when method/status data exists.
 - **Suspicious hostname signal**: destination hostnames that look DGA-generated (long, high-entropy, digit- or hyphen-heavy, deeply nested) raise the score, so C2 domains are caught even without DNS telemetry.
+- **Suspicious IP signal**: destinations that are raw public IP addresses raise the score, because they bypass DNS and hostname-based detection; private, reserved and allowlisted IPs stay neutral.
 - **Confidence classification**: each finding carries a `confidence` (high/medium/low) combining score, periodicity, and IOC reputation.
 - **MITRE ATT&CK annotation**: each finding is tagged with conservative ATT&CK techniques (T1071 / T1071.001 / T1071.004, T1571, T1105, T1568.002) in JSON, SARIF, CSV, Markdown, HTML and the console.
 - **DNS beaconing module**: detects periodic DNS queries plus DGA-like indicators (long/high-entropy subdomains, many unique subdomains under a base domain).

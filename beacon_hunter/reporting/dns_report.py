@@ -106,7 +106,7 @@ def write_dns_json(findings: List[DnsFinding], path: str, min_score: int = 0) ->
     data = {
         "tool": "beacon-hunter",
         "version": __version__,
-        "schema_version": "1.3",
+        "schema_version": "1.4",
         "mode": "dns",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "total_findings": len(filtered),

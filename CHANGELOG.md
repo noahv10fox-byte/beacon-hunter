@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-15
+
+### Added
+- `suspicious_ip` signal: raw public IP destinations raise the score because
+  they bypass DNS and hostname-based detection.
+
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 [SemVer](https://semver.org/).

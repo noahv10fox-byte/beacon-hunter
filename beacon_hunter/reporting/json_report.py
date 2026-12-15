@@ -41,7 +41,7 @@ def write_json(findings: List[Finding], path: str, min_score: int = 0, suppresse
     data = {
         "tool": "beacon-hunter",
         "version": __version__,
-        "schema_version": "1.3",
+        "schema_version": "1.4",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "total_findings": len(filtered),
         "min_score": min_score,

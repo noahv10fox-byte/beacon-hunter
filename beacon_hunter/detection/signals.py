@@ -547,6 +547,48 @@ def compute_signals(
         )
     )
 
+    # 10b. Suspicious IP destination: beacons that call a raw public IP avoid DNS
+    # and hostname-based detection. Private/reserved IPs are left inapplicable.
+
+    ip_score = 0.0
+
+    ip_evidence = "destination is not an IP literal"
+
+    ip_applicable = False
+
+    try:
+        ip_obj = ipaddress.ip_address(dst)
+
+        ip_applicable = True
+
+        if config.is_allowlisted(dst):
+            ip_score = 0.0
+
+            ip_evidence = "destination is allowlisted"
+
+        elif ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_multicast:
+            ip_score = 0.0
+
+            ip_evidence = f"private/reserved IP ({dst})"
+
+        else:
+            ip_score = 55.0
+
+            ip_evidence = f"public IP destination ({dst}) avoids DNS/hostname checks"
+
+    except ValueError:
+        ip_applicable = False
+
+    ss.signals.append(
+        Signal(
+            name="suspicious_ip",
+            score=ip_score,
+            weight=0.06,
+            evidence=ip_evidence,
+            applicable=ip_applicable,
+        )
+    )
+
     # 10. Time-window signal: beacons operating only during business hours are stealthier
 
     bh_count = sum(1 for e in events if e.ts is not None and _is_business_hours(e.ts, config))
