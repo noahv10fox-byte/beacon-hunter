@@ -36,6 +36,8 @@ counterfactual score, which is the fastest way to understand a surprising number
 | `time_window` | 0.05 | communication concentrated outside business hours |
 | `request_uniformity` | 0.08 | repeated HTTP method/status code and uniform payload size (scripted beacon) |
 | `suspicious_hostname` | 0.06 | destination hostname that looks DGA-generated (long, high-entropy, digit- or hyphen-heavy, deeply nested) |
+| `suspicious_ip` | 0.06 | destination is a raw public IP address outside private and reserved ranges |
+| `data_exfiltration` | 0.06 | sent/received byte ratio of 5 or more (90 points when nothing is received, 80 for 10x or more, 50 for 5x or more) |
 
 Business hours use `business_hours_start`, `business_hours_end`,
 `business_days` **in the configured timezone** (`timezone:` or `--tz`).

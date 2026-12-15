@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0] - 2026-12-15
+
+### Added
+- `data_exfiltration` signal: a destination that sends far more bytes than it
+  receives raises the score (90 when nothing is received, 80 for a sent/received
+  ratio of 10 or more, 50 for a ratio of 5 or more), so upload-only C2 and
+  exfiltration traffic stand out even when the beacon shape is weak. Balanced,
+  download-only and missing byte counters stay neutral.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added
@@ -159,8 +168,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - CSV parsing no longer aborts on a single cell longer than the stdlib 128 KiB
   field limit, and a header with unnamed (empty) columns no longer crashes.
 - Zeek parsing strips CRLF line endings and honours `#separator`, so Windows
-  copies of `conn.log`/`dns.log` no longer pollute fields with `
-`.
+  copies of `conn.log`/`dns.log` no longer pollute fields with `\n`.
 - Corrupt/truncated `.gz` inputs, deeply nested JSON documents and malformed
   JSONL lines are tolerated instead of raising, keeping all successfully parsed
   events.
