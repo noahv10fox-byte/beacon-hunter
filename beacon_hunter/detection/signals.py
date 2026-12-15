@@ -464,6 +464,37 @@ def compute_signals(
         )
     )
 
+    # 10. Data exfiltration: a beacon that sends far more than it receives
+    # is consistent with upload/exfiltration rather than normal request/response.
+    total_sent = sum(e.bytes_sent for e in events)
+    total_received = sum(e.bytes_received for e in events)
+    exfil_applicable = total_sent > 0 or total_received > 0
+    exfil_score = 0.0
+    exfil_evidence = "no byte counters"
+    if exfil_applicable:
+        if total_received <= 0:
+            exfil_score = 90.0
+            exfil_evidence = f"sent {total_sent} bytes, received 0 (one-way upload)"
+        else:
+            ratio = total_sent / total_received
+            if ratio >= 10.0:
+                exfil_score = 80.0
+                exfil_evidence = f"sent/received ratio {ratio:.1f} (heavy upload)"
+            elif ratio >= 5.0:
+                exfil_score = 50.0
+                exfil_evidence = f"sent/received ratio {ratio:.1f}"
+            else:
+                exfil_evidence = f"sent/received ratio {ratio:.1f} (balanced)"
+    ss.signals.append(
+        Signal(
+            name="data_exfiltration",
+            score=exfil_score,
+            weight=0.06,
+            evidence=exfil_evidence,
+            applicable=exfil_applicable and exfil_score > 0.0,
+        )
+    )
+
     # 10a. Suspicious hostname: DGA-like destinations (long, high-entropy, digit- or
 
     # hyphen-heavy, deeply nested) score as likely generated C2 domains. Applies only
