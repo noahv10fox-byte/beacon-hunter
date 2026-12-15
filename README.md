@@ -18,7 +18,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - Do not use it to monitor individuals without proper authorization and legal basis.
 - Treat all findings as hypotheses requiring investigation, not as proof.
 
-## Features (v0.5)
+## Features (v0.8)
 
 - **Multi-source ingest**: CSV (comma/semicolon/tab/pipe/space auto-detected), JSON (array / wrapper / JSONL streamed line-by-line), Zeek conn.log and dns.log; transparent `.gz` decompression; multiple input files per run.
 - **Works with real exports out of the box**: column synonyms for generic proxies, Cloudflare Logpush CSV, Palo Alto, Fortinet and AWS VPC Flow Logs (space-delimited, `srcaddr`/`dstaddr`/`dstport`).
@@ -31,6 +31,7 @@ Beacon Hunter is a **defensive detection tool**. It only analyzes telemetry you 
 - **Request uniformity signal**: repeated HTTP method/status code and uniform payload size raise the score (scripted beacon), while varied telemetry lowers it; only applies when method/status data exists.
 - **Suspicious hostname signal**: destination hostnames that look DGA-generated (long, high-entropy, digit- or hyphen-heavy, deeply nested) raise the score, so C2 domains are caught even without DNS telemetry.
 - **Suspicious IP signal**: destinations that are raw public IP addresses raise the score, because they bypass DNS and hostname-based detection; private, reserved and allowlisted IPs stay neutral.
+- **Data exfiltration signal**: destinations that send far more bytes than they receive raise the score (90 when nothing is received, 80 for a sent/received ratio of 10 or more, 50 for a ratio of 5 or more), so upload-only C2 and exfiltration are visible; balanced, download-only and missing byte counters stay neutral.
 - **Confidence classification**: each finding carries a `confidence` (high/medium/low) combining score, periodicity, and IOC reputation.
 - **MITRE ATT&CK annotation**: each finding is tagged with conservative ATT&CK techniques (T1071 / T1071.001 / T1071.004, T1571, T1105, T1568.002) in JSON, SARIF, CSV, Markdown, HTML and the console.
 - **DNS beaconing module**: detects periodic DNS queries plus DGA-like indicators (long/high-entropy subdomains, many unique subdomains under a base domain).
