@@ -509,7 +509,7 @@ def compute_signals(
 
         hyphens = dst.count("-")
 
-        components = []
+        components: list[tuple[float, str]] = []
 
         if length >= 20:
             components.append((20.0, f"long name ({length} chars)"))
