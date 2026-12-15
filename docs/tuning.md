@@ -35,6 +35,7 @@ counterfactual score, which is the fastest way to understand a surprising number
 | `small_payload` | 0.05 | small, uniform request/response sizes |
 | `time_window` | 0.05 | communication concentrated outside business hours |
 | `request_uniformity` | 0.08 | repeated HTTP method/status code and uniform payload size (scripted beacon) |
+| `suspicious_hostname` | 0.06 | destination hostname that looks DGA-generated (long, high-entropy, digit- or hyphen-heavy, deeply nested) |
 
 Business hours use `business_hours_start`, `business_hours_end`,
 `business_days` **in the configured timezone** (`timezone:` or `--tz`).

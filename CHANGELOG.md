@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 [SemVer](https://semver.org/).
 
+## [0.6.0] - 2026-12-15
+
+### Added
+- `suspicious_hostname` signal: destination hostnames that look DGA-generated
+  (long, high-entropy, digit- or hyphen-heavy, deeply nested) raise the score,
+  so C2 domains are caught even without DNS telemetry. IP literals and normal
+  hostnames are left inapplicable or score zero.
+- JSON report `schema_version` is now `1.3` (new `suspicious_hostname` signal in
+  the `signals` array).
+
+### Changed
+- Weights table in `docs/tuning.md` documents the new signal.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added
