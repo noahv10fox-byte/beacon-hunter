@@ -496,7 +496,7 @@ def compute_signals(
         entropy = 0.0
 
         if name_part:
-            counts = {}
+            counts: dict[str, int] = {}
 
             for ch in name_part:
                 counts[ch] = counts.get(ch, 0) + 1
