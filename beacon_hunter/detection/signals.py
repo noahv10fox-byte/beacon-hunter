@@ -509,30 +509,30 @@ def compute_signals(
 
         hyphens = dst.count("-")
 
-        components: list[tuple[float, str]] = []
+        host_components: list[tuple[float, str]] = []
 
         if length >= 20:
-            components.append((20.0, f"long name ({length} chars)"))
+            host_components.append((20.0, f"long name ({length} chars)"))
 
         if entropy >= 3.7:
-            components.append((25.0, f"high entropy ({entropy:.2f})"))
+            host_components.append((25.0, f"high entropy ({entropy:.2f})"))
 
         if digit_ratio >= 0.30:
-            components.append((20.0, f"digit-heavy ({digit_ratio:.0%})"))
+            host_components.append((20.0, f"digit-heavy ({digit_ratio:.0%})"))
 
         if hyphens >= 3:
-            components.append((15.0, f"{hyphens} hyphens"))
+            host_components.append((15.0, f"{hyphens} hyphens"))
 
         if len(labels) >= 4:
-            components.append((10.0, f"deep subdomain ({len(labels)} labels)"))
+            host_components.append((10.0, f"deep subdomain ({len(labels)} labels)"))
 
         if length >= 30:
-            components.append((10.0, "very long name"))
+            host_components.append((10.0, "very long name"))
 
-        hostname_score = min(100.0, sum(c[0] for c in components))
+        hostname_score = min(100.0, sum(c[0] for c in host_components))
 
-        if components:
-            hostname_evidence = "; ".join(c[1] for c in components)
+        if host_components:
+            hostname_evidence = "; ".join(c[1] for c in host_components)
 
         else:
             hostname_evidence = f"looks normal (len={length}, entropy={entropy:.2f})"
