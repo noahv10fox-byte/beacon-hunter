@@ -16,8 +16,7 @@ def test_long_csv_cell_does_not_abort_parsing(tmp_path):
     path = tmp_path / "long.csv"
     ua = "M" * 200_000  # beyond the stdlib 128 KiB field limit
     path.write_text(
-        f"{HEADER}\n2026-01-01T00:00:00Z,10.0.0.1,a.example,443,tcp,1,2,{ua}\n"
-        f"2026-01-01T00:01:00Z,10.0.0.1,a.example,443,tcp,1,2,short\n",
+        f"{HEADER}\n2026-01-01T00:00:00Z,10.0.0.1,a.example,443,tcp,1,2,{ua}\n2026-01-01T00:01:00Z,10.0.0.1,a.example,443,tcp,1,2,short\n",
         encoding="utf-8",
     )
     events = parse_csv(str(path))
@@ -53,11 +52,7 @@ def test_crlf_zeek_log_has_no_stray_carriage_returns(tmp_path):
 def test_corrupt_gzip_returns_partial_without_raising(tmp_path):
     csv_path = tmp_path / "events.csv"
     csv_path.write_text(
-        "\n".join(
-            [HEADER]
-            + [f"2026-01-01T00:0{i}:00Z,10.0.0.1,a.example,443,tcp,1,2,ua" for i in range(9)]
-        )
-        + "\n",
+        "\n".join([HEADER] + [f"2026-01-01T00:0{i}:00Z,10.0.0.1,a.example,443,tcp,1,2,ua" for i in range(9)]) + "\n",
         encoding="utf-8",
     )
     gz_path = tmp_path / "events.csv.gz"
@@ -81,9 +76,7 @@ def test_jsonl_skips_bad_lines_and_keeps_good_ones(tmp_path):
     path.write_text(
         json.dumps({"timestamp": "2026-01-01T00:00:00Z", "src_ip": "10.0.0.1", "dst": "a.example"})
         + "\n{not json}\n\n"
-        + json.dumps(
-            {"timestamp": "2026-01-01T00:01:00Z", "src_ip": "10.0.0.1", "dst": "a.example"}
-        )
+        + json.dumps({"timestamp": "2026-01-01T00:01:00Z", "src_ip": "10.0.0.1", "dst": "a.example"})
         + "\n",
         encoding="utf-8",
     )

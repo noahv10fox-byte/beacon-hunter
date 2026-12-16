@@ -12,7 +12,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from ipaddress import ip_address, ip_network
 from statistics import median
-from typing import Dict, List, Optional
 
 from beacon_hunter.detection.scoring import Finding
 from beacon_hunter.mitre import format_ids, techniques_for
@@ -54,10 +53,10 @@ class Campaign:
     """A destination (or relaxed range) shared by several sources."""
 
     key: str
-    findings: List[Finding]
+    findings: list[Finding]
 
     @property
-    def hosts(self) -> List[str]:
+    def hosts(self) -> list[str]:
         return sorted({clean(f.src_ip) for f in self.findings})
 
     @property
@@ -69,21 +68,19 @@ class Campaign:
         return sum(f.score for f in self.findings) / len(self.findings)
 
     @property
-    def confidence(self) -> Dict[str, int]:
-        counts: Dict[str, int] = {}
+    def confidence(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
         for finding in self.findings:
             counts[finding.confidence] = counts.get(finding.confidence, 0) + 1
         return counts
 
     @property
-    def ports(self) -> List[int]:
+    def ports(self) -> list[int]:
         return sorted({f.dst_port for f in self.findings if f.dst_port is not None})
 
     @property
-    def interval_seconds(self) -> Optional[float]:
-        intervals = [
-            f.periodicity.mean_interval for f in self.findings if f.periodicity.mean_interval > 0
-        ]
+    def interval_seconds(self) -> float | None:
+        intervals = [f.periodicity.mean_interval for f in self.findings if f.periodicity.mean_interval > 0]
         return round(median(intervals), 1) if intervals else None
 
     @property
@@ -95,15 +92,15 @@ class Campaign:
         return any(f.periodicity.is_jittered for f in self.findings)
 
     @property
-    def techniques(self) -> List[str]:
-        found: List[str] = []
+    def techniques(self) -> list[str]:
+        found: list[str] = []
         for finding in self.findings:
             for technique_id in format_ids(techniques_for(finding)).split(", "):
                 if technique_id and technique_id not in found:
                     found.append(technique_id)
         return found
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         return {
             "destination": clean(self.key),
             "hosts": self.hosts,
@@ -121,19 +118,14 @@ class Campaign:
         }
 
 
-def build_campaigns(
-    findings: List[Finding], min_hosts: int = 2, relax: bool = False
-) -> List[Campaign]:
+def build_campaigns(findings: list[Finding], min_hosts: int = 2, relax: bool = False) -> list[Campaign]:
     """Group findings by destination and keep groups seen from enough hosts."""
-    groups: Dict[str, List[Finding]] = {}
+    groups: dict[str, list[Finding]] = {}
     for finding in findings:
         groups.setdefault(destination_key(finding.dst, relax), []).append(finding)
 
     threshold = max(1, int(min_hosts))
-    campaigns = [
-        Campaign(key, sorted(group, key=lambda f: f.score, reverse=True))
-        for key, group in groups.items()
-    ]
+    campaigns = [Campaign(key, sorted(group, key=lambda f: f.score, reverse=True)) for key, group in groups.items()]
     campaigns = [campaign for campaign in campaigns if len(campaign.hosts) >= threshold]
     campaigns.sort(key=lambda campaign: (-campaign.max_score, -len(campaign.hosts), campaign.key))
     return campaigns

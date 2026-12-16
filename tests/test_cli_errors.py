@@ -20,9 +20,7 @@ def test_unknown_argument_returns_usage():
 
 
 def test_invalid_format_returns_usage():
-    res = CliRunner().invoke(
-        main, ["analyze", "examples/sample_telemetry.csv", "--format", "frobnicate"]
-    )
+    res = CliRunner().invoke(main, ["analyze", "examples/sample_telemetry.csv", "--format", "frobnicate"])
     assert res.exit_code == 2
     assert "invalid" in res.output.lower() or "error" in res.output.lower()
 

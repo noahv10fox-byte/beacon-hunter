@@ -34,9 +34,7 @@ def _finding(score=88.0, confidence="high", interval=60.0) -> Finding:
 
 def test_metrics_contains_expected_series(tmp_path):
     out = tmp_path / "beacon.prom"
-    write_prometheus(
-        [_finding(), _finding(score=55.0, confidence="low")], str(out), min_score=70, suppressed=2
-    )
+    write_prometheus([_finding(), _finding(score=55.0, confidence="low")], str(out), min_score=70, suppressed=2)
     text = out.read_text(encoding="utf-8")
     assert 'beacon_hunter_findings{confidence="high"} 1' in text
     assert 'beacon_hunter_findings{confidence="low"} 0' in text  # below threshold

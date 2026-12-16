@@ -11,12 +11,11 @@ The mapping only annotates findings; it never changes scores.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Dict, List
 
 ATTACK_URL = "https://attack.mitre.org/techniques/{}/"
 
 #: Technique id -> official name.
-TECHNIQUES: Dict[str, str] = {
+TECHNIQUES: dict[str, str] = {
     "T1071": "Application Layer Protocol",
     "T1071.001": "Application Layer Protocol: Web Protocols",
     "T1071.004": "Application Layer Protocol: DNS",
@@ -29,15 +28,15 @@ TECHNIQUES: Dict[str, str] = {
 WEB_PORTS = frozenset({80, 443, 8000, 8080, 8443, 8888, 9443})
 
 
-def _dedupe(ids: Iterable[str]) -> List[str]:
-    seen: List[str] = []
+def _dedupe(ids: Iterable[str]) -> list[str]:
+    seen: list[str] = []
     for i in ids:
         if i not in seen:
             seen.append(i)
     return seen
 
 
-def _entry(technique_id: str) -> Dict[str, str]:
+def _entry(technique_id: str) -> dict[str, str]:
     return {
         "id": technique_id,
         "name": TECHNIQUES.get(technique_id, technique_id),
@@ -45,7 +44,7 @@ def _entry(technique_id: str) -> Dict[str, str]:
     }
 
 
-def techniques_for(finding) -> List[Dict[str, str]]:
+def techniques_for(finding) -> list[dict[str, str]]:
     """Map a network :class:`~beacon_hunter.detection.scoring.Finding` to ATT&CK."""
     fired = {s.name for s in finding.signals.signals if s.score > 0}
     ids = ["T1071.001"] if finding.dst_port in WEB_PORTS else ["T1071"]
@@ -56,7 +55,7 @@ def techniques_for(finding) -> List[Dict[str, str]]:
     return [_entry(i) for i in _dedupe(ids)]
 
 
-def dns_techniques(finding) -> List[Dict[str, str]]:
+def dns_techniques(finding) -> list[dict[str, str]]:
     """Map a DNS :class:`~beacon_hunter.detection.dns_beacon.DnsFinding` to ATT&CK."""
     fired = set()
     for s in finding.signals:
@@ -72,6 +71,6 @@ def dns_techniques(finding) -> List[Dict[str, str]]:
     return [_entry(i) for i in _dedupe(ids)]
 
 
-def format_ids(techniques: List[Dict[str, str]]) -> str:
+def format_ids(techniques: list[dict[str, str]]) -> str:
     """Compact 'T1071.001, T1571' rendering for tables and CSV."""
     return ", ".join(t["id"] for t in techniques)

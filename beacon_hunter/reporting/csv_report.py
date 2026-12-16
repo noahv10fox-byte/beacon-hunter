@@ -8,7 +8,6 @@ single quote so spreadsheet apps treat it as text.
 from __future__ import annotations
 
 import csv
-from typing import List
 
 from beacon_hunter.detection.scoring import Finding
 from beacon_hunter.mitre import format_ids, techniques_for
@@ -44,11 +43,9 @@ def _cell(value) -> str:
     return s
 
 
-def write_csv(findings: List[Finding], path: str, min_score: int = 0) -> None:
+def write_csv(findings: list[Finding], path: str, min_score: int = 0) -> None:
     """Write findings to a CSV file (RFC 4180, formula-injection safe)."""
-    filtered = sorted(
-        [f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True
-    )
+    filtered = sorted([f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True)
     with open(path, "w", encoding="utf-8", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(_HEADERS)

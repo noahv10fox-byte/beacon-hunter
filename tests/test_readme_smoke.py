@@ -16,9 +16,7 @@ def test_selftest():
 
 
 def test_analyze_sample_telemetry():
-    res = CliRunner().invoke(
-        main, ["analyze", f"{EXAMPLES}/sample_telemetry.csv", "--format", "csv"]
-    )
+    res = CliRunner().invoke(main, ["analyze", f"{EXAMPLES}/sample_telemetry.csv", "--format", "csv"])
     assert res.exit_code in (0, 1)
     assert "evil" in res.output.lower() or "beacon" in res.output.lower() or res.output
 

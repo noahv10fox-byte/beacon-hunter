@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
-
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
@@ -15,13 +13,9 @@ from beacon_hunter.safe import clean
 console = Console()
 
 
-def print_findings(
-    findings: List[Finding], min_score: int = 0, limit: Optional[int] = None
-) -> None:
+def print_findings(findings: list[Finding], min_score: int = 0, limit: int | None = None) -> None:
     """Print findings as a rich table (optionally limited to the top N by score)."""
-    filtered = sorted(
-        [f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True
-    )
+    filtered = sorted([f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True)
     if limit is not None and limit >= 0:
         filtered = filtered[:limit]
     if not filtered:
@@ -73,9 +67,7 @@ def print_findings(
             )
             console.print(f"  First seen: {f.first_seen.isoformat()}")
             console.print(f"  Last seen:  {f.last_seen.isoformat()}")
-            grid = (
-                f", grid={f.periodicity.interval_grid:.0f}s" if f.periodicity.interval_grid else ""
-            )
+            grid = f", grid={f.periodicity.interval_grid:.0f}s" if f.periodicity.interval_grid else ""
             console.print(
                 f"  Periodicity: CV={f.periodicity.cv:.4f}, mean_interval={f.periodicity.mean_interval:.1f}s, "
                 f"range={f.periodicity.min_interval:.0f}-{f.periodicity.max_interval:.0f}s{grid}, "
@@ -85,11 +77,7 @@ def print_findings(
             console.print(f"  Confidence: {escape(clean(f.confidence))}")
             techs = techniques_for(f)
             if techs:
-                console.print(
-                    "  ATT&CK: " + ", ".join(f"{t['id']} {escape(clean(t['name']))}" for t in techs)
-                )
+                console.print("  ATT&CK: " + ", ".join(f"{t['id']} {escape(clean(t['name']))}" for t in techs))
             for s in f.signals.signals:
                 if s.score > 0:
-                    console.print(
-                        f"  [yellow]{escape(clean(s.name))}[/yellow] ({s.score:.0f} x {s.weight}): {escape(clean(s.evidence))}"
-                    )
+                    console.print(f"  [yellow]{escape(clean(s.name))}[/yellow] ({s.score:.0f} x {s.weight}): {escape(clean(s.evidence))}")

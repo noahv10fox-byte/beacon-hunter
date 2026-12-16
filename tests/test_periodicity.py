@@ -104,8 +104,5 @@ def test_segment_sessions_edge_cases():
     assert len(sessions2) == 1
 
     # single destination still works
-    events3 = [
-        Event(ts=base + timedelta(seconds=60 * i), src_ip="10.0.0.1", dst="d", dst_port=443)
-        for i in range(5)
-    ]
+    events3 = [Event(ts=base + timedelta(seconds=60 * i), src_ip="10.0.0.1", dst="d", dst_port=443) for i in range(5)]
     assert len(segment_sessions(events3)) == 1

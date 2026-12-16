@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import gzip
-from typing import Optional, TextIO
+from typing import TextIO
 
 
 def is_gzip(path: str) -> bool:
     return str(path).lower().endswith(".gz")
 
 
-def open_text(path: str, newline: Optional[str] = None) -> TextIO:
+def open_text(path: str, newline: str | None = None) -> TextIO:
     """Open a text file for reading, transparently decompressing `.gz` files."""
     if is_gzip(path):
         return gzip.open(path, "rt", encoding="utf-8", errors="replace", newline=newline)

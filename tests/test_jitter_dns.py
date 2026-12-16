@@ -35,9 +35,7 @@ def _make_jitter_events(interval=60, n=20, jitter=10):
 
 def test_jittered_beacon_detected():
     events = _make_jitter_events(interval=60, n=20, jitter=12)
-    result = analyze_periodicity(
-        events, min_samples=5, cv_threshold=0.20, jitter_tolerance=0.25, jitter_min_ratio=0.7
-    )
+    result = analyze_periodicity(events, min_samples=5, cv_threshold=0.20, jitter_tolerance=0.25, jitter_min_ratio=0.7)
     # Should be detected as jittered (or periodic) even though intervals vary
     assert result.is_jittered or result.is_periodic
     assert result.jitter_ratio > 0.5
@@ -46,9 +44,7 @@ def test_jittered_beacon_detected():
 
 def test_high_jitter_not_strict_periodic_but_may_be_jittered():
     events = _make_jitter_events(interval=60, n=25, jitter=20)
-    result = analyze_periodicity(
-        events, min_samples=5, cv_threshold=0.10, jitter_tolerance=0.35, jitter_min_ratio=0.7
-    )
+    result = analyze_periodicity(events, min_samples=5, cv_threshold=0.10, jitter_tolerance=0.35, jitter_min_ratio=0.7)
     # strict periodic should be false with tight CV
     assert result.is_periodic is False
     # but jitter-tolerant may catch it with loose tolerance
@@ -58,9 +54,7 @@ def test_high_jitter_not_strict_periodic_but_may_be_jittered():
 def test_jitter_scores_above_threshold():
     events = _make_jitter_events(interval=60, n=20, jitter=10)
     config = Config(min_samples=5, min_score=60, jitter_tolerance=0.25)
-    periodicity = analyze_periodicity(
-        events, min_samples=5, cv_threshold=0.20, jitter_tolerance=0.25, jitter_min_ratio=0.7
-    )
+    periodicity = analyze_periodicity(events, min_samples=5, cv_threshold=0.20, jitter_tolerance=0.25, jitter_min_ratio=0.7)
     signals = compute_signals(events, periodicity, config, baseline=None)
     finding = score_finding(events, periodicity, signals, config, finding_counter=0)
     assert finding.score >= 60

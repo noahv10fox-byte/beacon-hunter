@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
 
 from beacon_hunter.config import Config
 from beacon_hunter.detection.periodicity import PeriodicityResult
@@ -61,7 +60,7 @@ class Finding:
     finding_id: str
     src_ip: str
     dst: str
-    dst_port: Optional[int]
+    dst_port: int | None
     proto: str
     score: float  # 0-100
     grade: str
@@ -71,13 +70,13 @@ class Finding:
     last_seen: datetime
     periodicity: PeriodicityResult
     signals: SignalSet
-    events: List[Event] = field(default_factory=list, repr=False)
+    events: list[Event] = field(default_factory=list, repr=False)
 
     @property
     def is_actionable(self) -> bool:
         return self.score >= 60.0
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         return {
             "finding_id": clean(self.finding_id),
             "src_ip": clean(self.src_ip),
@@ -97,9 +96,7 @@ class Finding:
                 "min_interval": round(self.periodicity.min_interval, 2),
                 "max_interval": round(self.periodicity.max_interval, 2),
                 "interval_grid": self.periodicity.interval_grid,
-                "dominant_period": round(self.periodicity.dominant_period, 2)
-                if self.periodicity.dominant_period
-                else None,
+                "dominant_period": round(self.periodicity.dominant_period, 2) if self.periodicity.dominant_period else None,
                 "is_periodic": self.periodicity.is_periodic,
                 "is_jittered": self.periodicity.is_jittered,
                 "jitter_ratio": round(self.periodicity.jitter_ratio, 3),
@@ -113,7 +110,7 @@ class Finding:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict) -> Finding:
+    def from_dict(cls, d: dict) -> Finding:
         """Reconstruct a Finding from its serialized form (used by `report`)."""
         p = d.get("periodicity")
         if not isinstance(p, dict):
@@ -124,17 +121,9 @@ class Finding:
             std_interval=_safe_float(p.get("std_interval", 0.0)),
             min_interval=_safe_float(p.get("min_interval", 0.0)),
             max_interval=_safe_float(p.get("max_interval", 0.0)),
-            interval_grid=(
-                _safe_float(p["interval_grid"])
-                if p.get("interval_grid") not in (None, "", False)
-                else None
-            ),
+            interval_grid=(_safe_float(p["interval_grid"]) if p.get("interval_grid") not in (None, "", False) else None),
             cv=_safe_float(p.get("cv", 1.0), 1.0) or 1.0,
-            dominant_period=(
-                _safe_float(p.get("dominant_period"))
-                if p.get("dominant_period") not in (None, "", False)
-                else None
-            ),
+            dominant_period=(_safe_float(p.get("dominant_period")) if p.get("dominant_period") not in (None, "", False) else None),
             jitter_ratio=_safe_float(p.get("jitter_ratio", 0.0)),
             is_periodic=bool(p.get("is_periodic", False)),
             is_jittered=bool(p.get("is_jittered", False)),
@@ -188,7 +177,7 @@ def _grade(score: float) -> str:
 
 
 def score_finding(
-    events: List[Event],
+    events: list[Event],
     periodicity: PeriodicityResult,
     signals: SignalSet,
     config: Config,
@@ -212,9 +201,7 @@ def score_finding(
 
     # Boost: if many samples, more confidence
     sample_boost = (
-        min(15.0, (periodicity.sample_count - config.min_samples) * 1.5)
-        if periodicity.sample_count > config.min_samples
-        else 0.0
+        min(15.0, (periodicity.sample_count - config.min_samples) * 1.5) if periodicity.sample_count > config.min_samples else 0.0
     )
     base = min(100.0, base + sample_boost)
 

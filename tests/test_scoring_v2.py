@@ -92,6 +92,4 @@ def test_applicable_flag_survives_roundtrip():
     assert all("applicable" in s for s in d["signals"])
     restored = Finding.from_dict(d)
     assert abs(restored.score - f.score) < 0.05
-    assert [s.applicable for s in restored.signals.signals] == [
-        s.applicable for s in f.signals.signals
-    ]
+    assert [s.applicable for s in restored.signals.signals] == [s.applicable for s in f.signals.signals]

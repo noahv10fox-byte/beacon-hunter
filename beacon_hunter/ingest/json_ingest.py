@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .base import Event, parse_ts
 from .csv_ingest import COLUMN_ALIASES, to_int, to_port
@@ -16,7 +17,7 @@ MAX_JSON_BYTES = 256 * 1024 * 1024  # 256 MiB
 MAX_LINE_BYTES = 8 * 1024 * 1024  # 8 MiB
 
 
-def _get_field(obj: Dict[str, Any], field: str, lower: Optional[Dict[str, Any]] = None) -> Any:
+def _get_field(obj: dict[str, Any], field: str, lower: dict[str, Any] | None = None) -> Any:
     """Try the canonical key, then aliases (exact, then case-insensitive)."""
     if field in obj:
         return obj[field]
@@ -34,7 +35,7 @@ def _get_field(obj: Dict[str, Any], field: str, lower: Optional[Dict[str, Any]] 
     return None
 
 
-def _coerce_int(v: Any) -> Optional[int]:
+def _coerce_int(v: Any) -> int | None:
     return to_int(v)
 
 
@@ -48,7 +49,7 @@ def _as_text(value: Any) -> str:
     return ""
 
 
-def _event_from_obj(obj: Dict[str, Any]) -> Event:
+def _event_from_obj(obj: dict[str, Any]) -> Event:
     lower = {str(k).lower(): v for k, v in obj.items()}
     get = lambda field: _get_field(obj, field, lower)  # noqa: E731
     ts = parse_ts(get("ts"))
@@ -89,12 +90,12 @@ def _event_from_obj(obj: Dict[str, Any]) -> Event:
     )
 
 
-def parse_jsonl(path: str) -> List[Event]:
+def parse_jsonl(path: str) -> list[Event]:
     """Stream a JSONL file (one JSON object per line) into events.
 
     Lines that are blank, too large, invalid JSON, or not objects are skipped.
     """
-    events: List[Event] = []
+    events: list[Event] = []
     try:
         with open_text(path) as f:
             for line in f:
@@ -125,9 +126,9 @@ def parse_jsonl(path: str) -> List[Event]:
     return events
 
 
-def parse_json(path: str) -> List[Event]:
+def parse_json(path: str) -> list[Event]:
     """Parse a JSON file (array, wrapper object, single event, or JSONL)."""
-    events: List[Event] = []
+    events: list[Event] = []
     try:
         size = os.path.getsize(path)
     except OSError:
@@ -182,10 +183,8 @@ def parse_json(path: str) -> List[Event]:
                         ):
                             continue
                 return events
-            try:
+            with contextlib.suppress(ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
                 events.append(_event_from_obj(data))
-            except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
-                pass
             return events
 
     # Large file or JSONL: stream it. (A multi-GB JSON array cannot be streamed

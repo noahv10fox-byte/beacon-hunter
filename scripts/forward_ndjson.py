@@ -65,15 +65,9 @@ def main(argv: list[str] | None = None) -> int:
         description="Forward NDJSON findings to a webhook (opt-in, outside Beacon Hunter).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument(
-        "--url", required=True, type=_validated_url, help="Webhook endpoint (http/https)"
-    )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Validate input and print, send nothing"
-    )
-    parser.add_argument(
-        "--timeout", type=float, default=10.0, help="Per-request timeout in seconds"
-    )
+    parser.add_argument("--url", required=True, type=_validated_url, help="Webhook endpoint (http/https)")
+    parser.add_argument("--dry-run", action="store_true", help="Validate input and print, send nothing")
+    parser.add_argument("--timeout", type=float, default=10.0, help="Per-request timeout in seconds")
     args = parser.parse_args(argv)
 
     forwarded = 0

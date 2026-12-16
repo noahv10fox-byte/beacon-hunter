@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Dict, List
-
 from .base import Event, parse_ts
 from .csv_ingest import to_int, to_port
 from .io_utils import open_text
 
 
-def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event]:
-    events: List[Event] = []
-    fields: List[str] = []
+def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> list[Event]:
+    events: list[Event] = []
+    fields: list[str] = []
     sep = "\t"
     try:
         fh = open_text(path)
@@ -40,7 +38,7 @@ def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event
             cols = line.split(sep)
             if len(cols) < len(fields):
                 continue
-            row: Dict[str, str] = dict(zip(fields, cols))
+            row: dict[str, str] = dict(zip(fields, cols))
 
             try:
                 ts = parse_ts(row.get("ts"))
@@ -81,11 +79,11 @@ def _parse_zeek_file(path: str, source: str, is_dns: bool = False) -> List[Event
     return events
 
 
-def parse_zeek(path: str) -> List[Event]:
+def parse_zeek(path: str) -> list[Event]:
     """Parse a Zeek conn.log (tab-separated) into normalized events."""
     return _parse_zeek_file(path, source="zeek", is_dns=False)
 
 
-def parse_zeek_dns(path: str) -> List[Event]:
+def parse_zeek_dns(path: str) -> list[Event]:
     """Parse a Zeek dns.log into normalized DNS events (dst = query name)."""
     return _parse_zeek_file(path, source="zeek-dns", is_dns=True)

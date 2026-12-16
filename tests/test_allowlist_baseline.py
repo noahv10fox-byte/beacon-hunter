@@ -66,9 +66,7 @@ def test_allowlist_suppresses_destination(tmp_path):
 
 def test_baseline_missing_input_exits_2(tmp_path):
     runner = CliRunner()
-    res = runner.invoke(
-        main, ["baseline", "--input", str(tmp_path / "nope.json"), "-o", str(tmp_path / "b.yml")]
-    )
+    res = runner.invoke(main, ["baseline", "--input", str(tmp_path / "nope.json"), "-o", str(tmp_path / "b.yml")])
     assert res.exit_code == 2
 
 
@@ -329,9 +327,7 @@ def test_selftest_and_campaigns(tmp_path):
     )
     res2 = runner.invoke(
         main,
-        ["campaigns", str(findings), "--fail-on", "none"]
-        if False
-        else ["campaigns", str(findings)],
+        ["campaigns", str(findings), "--fail-on", "none"] if False else ["campaigns", str(findings)],
     )
     assert res2.exit_code == 0, res2.output
 
@@ -368,9 +364,7 @@ def test_analyze_extra_options(tmp_path):
         ],
     )
     assert res.exit_code == 0, res.output
-    res2 = runner.invoke(
-        main, ["analyze", "examples/sample_telemetry.csv", "--format", "auto", "--fail-on", "none"]
-    )
+    res2 = runner.invoke(main, ["analyze", "examples/sample_telemetry.csv", "--format", "auto", "--fail-on", "none"])
     assert res2.exit_code in (0, 1, 3)
 
 

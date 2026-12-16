@@ -156,21 +156,10 @@ def _normalize_allowlist_entry(item) -> dict:
                 port = int(right)
     elif isinstance(item, dict):
         host = (
-            item.get("host")
-            or item.get("destination")
-            or item.get("domain")
-            or item.get("hostname")
-            or item.get("ip")
-            or item.get("dst")
+            item.get("host") or item.get("destination") or item.get("domain") or item.get("hostname") or item.get("ip") or item.get("dst")
         )
         port = item.get("port", item.get("dst_port"))
-        note = (
-            item.get("note")
-            or item.get("reason")
-            or item.get("comment")
-            or item.get("description")
-            or "allowlisted"
-        )
+        note = item.get("note") or item.get("reason") or item.get("comment") or item.get("description") or "allowlisted"
     else:
         raise click.ClickException("allowlist entries must be strings or objects")
     if not isinstance(host, str) or not host.strip():
@@ -206,14 +195,7 @@ def _load_allowlist(path: str) -> list:
     data = _load_yaml_or_json(path)
     raw: Any = None
     if isinstance(data, dict):
-        if (
-            "host" in data
-            or "destination" in data
-            or "domain" in data
-            or "hostname" in data
-            or "ip" in data
-            or "dst" in data
-        ):
+        if "host" in data or "destination" in data or "domain" in data or "hostname" in data or "ip" in data or "dst" in data:
             raw = [data]
         elif "allowlist" in data:
             raw = data.get("allowlist")
@@ -222,9 +204,7 @@ def _load_allowlist(path: str) -> list:
         elif "destinations" in data:
             raw = data.get("destinations")
         else:
-            raw = [
-                {"host": k, **(v if isinstance(v, dict) else {"note": v})} for k, v in data.items()
-            ]
+            raw = [{"host": k, **(v if isinstance(v, dict) else {"note": v})} for k, v in data.items()]
     elif isinstance(data, list):
         raw = data
     else:
@@ -430,9 +410,7 @@ def _parse_events_from_lines(lines: list[str], fmt: str) -> list[Event]:
     return []
 
 
-def _analyze_groups(
-    events: list[Event], config: Config, baseline: Baseline | None
-) -> list[Finding]:
+def _analyze_groups(events: list[Event], config: Config, baseline: Baseline | None) -> list[Finding]:
     groups: dict[str, list[Event]] = {}
     for e in events:
         groups.setdefault(e.group_key, []).append(e)
@@ -529,16 +507,10 @@ def main():
     default=None,
     help="Config file",
 )
-@click.option(
-    "--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score"
-)
-@click.option(
-    "--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)"
-)
+@click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
+@click.option("--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)")
 @click.option("--min-samples", type=int, default=None, help="Minimum events per group")
-@click.option(
-    "--cv-threshold", type=float, default=None, help="CV threshold for strict periodicity"
-)
+@click.option("--cv-threshold", type=float, default=None, help="CV threshold for strict periodicity")
 @click.option("--ioc", "ioc_list", multiple=True, help="IOC domain/IP to flag (repeatable)")
 @click.option(
     "--ioc-file",
@@ -566,9 +538,7 @@ def main():
     type=click.Choice(["table", "json", "ndjson", "sarif", "html", "markdown", "csv"]),
     default="table",
 )
-@click.option(
-    "-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path"
-)
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 @click.option(
     "--fail-on",
     type=click.Choice(["none", "low", "medium", "high"]),
@@ -658,11 +628,7 @@ def analyze(
     if dedupe:
         events = _dedupe_events(events)
     if since_dt is not None or until_dt is not None:
-        events = [
-            e
-            for e in events
-            if (since_dt is None or e.ts >= since_dt) and (until_dt is None or e.ts <= until_dt)
-        ]
+        events = [e for e in events if (since_dt is None or e.ts >= since_dt) and (until_dt is None or e.ts <= until_dt)]
     if not events:
         console.print("[yellow]No valid events parsed.[/yellow]")
         sys.exit(0 if allow_empty else 3)
@@ -674,9 +640,7 @@ def analyze(
             data = _load_yaml_or_json(baseline_path)
         except click.ClickException:
             raise
-        if isinstance(data, dict) and (
-            "known_destinations" in data or "typical_intervals" in data or "src_known_dsts" in data
-        ):
+        if isinstance(data, dict) and ("known_destinations" in data or "typical_intervals" in data or "src_known_dsts" in data):
             baseline = _load_baseline(baseline_path)
         else:
             findings_baseline_fps = _load_findings_baseline(baseline_path)
@@ -688,9 +652,7 @@ def analyze(
                 compiled.append(re.compile(pattern))
             except re.error as exc:
                 raise click.BadParameter(f"invalid --exclude regex {pattern!r}: {exc}") from exc
-        findings = [
-            f for f in findings if not any(p.search(f.dst) or p.search(f.src_ip) for p in compiled)
-        ]
+        findings = [f for f in findings if not any(p.search(f.dst) or p.search(f.src_ip) for p in compiled)]
     allowlist_suppressed = []
     if allowlist_entries:
         kept = []
@@ -711,14 +673,10 @@ def analyze(
     if ack_suppressed_count:
         console.print(f"[dim]{ack_suppressed_count} finding(s) hidden by ack file[/dim]")
     if findings_baseline_fps is not None:
-        new_findings = [
-            f for f in findings if fingerprint_of(f).lower() not in findings_baseline_fps
-        ]
+        new_findings = [f for f in findings if fingerprint_of(f).lower() not in findings_baseline_fps]
         if new_findings:
             for f in new_findings:
-                console.print(
-                    f"[yellow]New destination not in baseline: {f.dst} ({f.src_ip})[/yellow]"
-                )
+                console.print(f"[yellow]New destination not in baseline: {f.dst} ({f.src_ip})[/yellow]")
         else:
             console.print("[green]All destinations are already in the baseline.[/green]")
     rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
@@ -726,21 +684,14 @@ def analyze(
         actionable = []
     else:
         actionable = [
-            f
-            for f in findings
-            if f.score >= config.min_score
-            and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
+            f for f in findings if f.score >= config.min_score and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
         ]
 
-    _write_report(
-        findings, output_format, output, config.min_score, top, suppressed=allowlist_suppressed
-    )
+    _write_report(findings, output_format, output, config.min_score, top, suppressed=allowlist_suppressed)
 
     total_suppressed = len(allowlist_suppressed) + ack_suppressed_count
     if metrics_out:
-        write_prometheus(
-            findings, metrics_out, min_score=config.min_score, suppressed=total_suppressed
-        )
+        write_prometheus(findings, metrics_out, min_score=config.min_score, suppressed=total_suppressed)
         console.print(f"[green]Metrics written to {metrics_out}[/green]")
 
     if actionable:
@@ -782,9 +733,7 @@ def analyze(
     help="JSON list of acknowledged finding fingerprints to hide",
 )
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
-def analyze_dns(
-    paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, ack_file, output
-):
+def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, ack_file, output):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""
     config = _load_config(config_path)
     if allow_list:
@@ -841,13 +790,7 @@ def analyze_dns(
     if suppressed_count:
         console.print(f"[dim]{suppressed_count} finding(s) hidden by ack file[/dim]")
     rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
-    actionable = (
-        []
-        if rank == 0
-        else [
-            f for f in filtered if {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
-        ]
-    )
+    actionable = [] if rank == 0 else [f for f in filtered if {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank]
     sys.exit(1 if actionable else 0)
 
 
@@ -855,9 +798,7 @@ def analyze_dns(
 @click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="json")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
-@click.option(
-    "--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None
-)
+@click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option("--min-score", type=int, default=None)
 @click.option(
     "--poll",
@@ -908,17 +849,9 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
                         else:
                             data_lines = []
                     else:
-                        data_lines = [
-                            ln
-                            for ln in new_lines
-                            if ln.strip() and ln.strip() != header_line.strip()
-                        ]
+                        data_lines = [ln for ln in new_lines if ln.strip() and ln.strip() != header_line.strip()]
                     if header_line and data_lines:
-                        buffer.extend(
-                            normalize_events(
-                                _parse_events_from_lines([header_line] + data_lines, "csv")
-                            )
-                        )
+                        buffer.extend(normalize_events(_parse_events_from_lines([header_line] + data_lines, "csv")))
                 elif fmt == "json":
                     buffer.extend(normalize_events(_parse_events_from_lines(new_lines, "json")))
                 elif fmt == "zeek":
@@ -928,9 +861,7 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
                         elif line.startswith("#fields"):
                             zeek_header["fields"] = line
                     if zeek_header.get("fields"):
-                        data = list(zeek_header.values()) + [
-                            ln for ln in new_lines if not ln.startswith("#") and ln.strip()
-                        ]
+                        data = list(zeek_header.values()) + [ln for ln in new_lines if not ln.startswith("#") and ln.strip()]
                         buffer.extend(normalize_events(_parse_events_from_lines(data, "zeek")))
 
             if buffer:
@@ -1024,22 +955,14 @@ def config_check(config_path):
         problems.append("stream_poll_seconds must be finite and > 0")
     if not 0 <= cfg.jitter_tolerance < 1:
         problems.append("jitter_tolerance must be in [0, 1)")
-    if (
-        cfg.timezone.upper() not in {"UTC", "Z", "GMT"}
-        and cfg.tz is not None
-        and cfg.tz.utcoffset(None) == timedelta(0)
-    ):
+    if cfg.timezone.upper() not in {"UTC", "Z", "GMT"} and cfg.tz is not None and cfg.tz.utcoffset(None) == timedelta(0):
         problems.append(f"timezone {cfg.timezone!r} could not be resolved; falling back to UTC")
     unknown = sorted(k for k in data if k not in Config.__dataclass_fields__)
 
     for problem in problems:
         console.print(f"[red]error: {escape(problem)}[/red]")
     if unknown:
-        console.print(
-            "[yellow]warning: unknown key(s) ignored: "
-            + ", ".join(escape(str(k)) for k in unknown)
-            + "[/yellow]"
-        )
+        console.print("[yellow]warning: unknown key(s) ignored: " + ", ".join(escape(str(k)) for k in unknown) + "[/yellow]")
     if problems or unknown:
         sys.exit(1)
     console.print("[green]Configuration is valid.[/green]")
@@ -1091,9 +1014,7 @@ def baseline(paths, fmt, input_path, output, window_days):
         sys.exit(3)
     b = build_baseline(events, window_days=window_days)
     b.save(output)
-    console.print(
-        f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]"
-    )
+    console.print(f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]")
 
 
 @main.command("selftest")
@@ -1126,10 +1047,7 @@ def _read_findings_file(input_path: str) -> list[Finding]:
     except OSError as exc:
         raise click.ClickException(f"Could not read findings file {input_path}: {exc}") from exc
     if size > max_bytes:
-        raise click.ClickException(
-            f"Findings file {input_path} is {size / (1024 * 1024):.0f} MiB; "
-            "refusing to load more than 256 MiB."
-        )
+        raise click.ClickException(f"Findings file {input_path} is {size / (1024 * 1024):.0f} MiB; refusing to load more than 256 MiB.")
     try:
         data = json.loads(Path(input_path).read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
@@ -1139,9 +1057,7 @@ def _read_findings_file(input_path: str) -> list[Finding]:
     elif isinstance(data, list):
         items = data
     else:
-        raise click.ClickException(
-            "Not a Beacon Hunter findings file (expected a list or {'findings': [...]})."
-        )
+        raise click.ClickException("Not a Beacon Hunter findings file (expected a list or {'findings': [...]}).")
     return [Finding.from_dict(x) for x in items if isinstance(x, dict)]
 
 
@@ -1154,9 +1070,7 @@ def _read_findings_file(input_path: str) -> list[Finding]:
     type=click.Choice(["table", "json", "ndjson", "sarif", "html", "markdown", "csv"]),
     default="html",
 )
-@click.option(
-    "-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path"
-)
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 @click.option("--min-score", type=int, default=0)
 def report_cmd(input, output_format, output, min_score):
     """Re-render a saved findings JSON into another format (no re-detection)."""
@@ -1187,21 +1101,13 @@ def report_cmd(input, output_format, output, min_score):
     show_default=True,
     help="Only acknowledge at/above this score",
 )
-@click.option(
-    "--reason", default="triaged", show_default=True, help="Reason recorded with each fingerprint"
-)
-@click.option(
-    "-o", "--output", type=click.Path(dir_okay=False), default="ack.json", show_default=True
-)
+@click.option("--reason", default="triaged", show_default=True, help="Reason recorded with each fingerprint")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default="ack.json", show_default=True)
 def ack_cmd(input, finding_ids, min_score, reason, output):
     """Add findings to an ack file so later runs hide them (fingerprint based)."""
     findings = _read_findings_file(input)
     wanted = set(finding_ids)
-    selected = [
-        finding
-        for finding in findings
-        if finding.score >= min_score and (not wanted or finding.finding_id in wanted)
-    ]
+    selected = [finding for finding in findings if finding.score >= min_score and (not wanted or finding.finding_id in wanted)]
     if not selected:
         console.print("[yellow]No finding matched; nothing acknowledged.[/yellow]")
         raise SystemExit(1)
@@ -1214,10 +1120,7 @@ def ack_cmd(input, finding_ids, min_score, reason, output):
         except (OSError, json.JSONDecodeError) as exc:
             raise click.ClickException(f"{output} is not valid JSON: {exc}") from exc
         if isinstance(existing, dict):
-            if isinstance(existing.get("noise"), dict):
-                existing = existing["noise"]
-            else:
-                existing = existing.get("suppressed") or []
+            existing = existing["noise"] if isinstance(existing.get("noise"), dict) else existing.get("suppressed") or []
         if isinstance(existing, dict):
             entries = [{"fingerprint": key, "reason": value} for key, value in existing.items()]
         elif isinstance(existing, list):
@@ -1276,11 +1179,7 @@ def explain_cmd(input, finding_id):
         f"  score={finding.score:.1f}  grade={escape(clean(finding.grade))}  "
         f"confidence={escape(clean(finding.confidence))}  samples={finding.sample_count}"
     )
-    grid = (
-        f"  grid={finding.periodicity.interval_grid:.0f}s"
-        if finding.periodicity.interval_grid
-        else ""
-    )
+    grid = f"  grid={finding.periodicity.interval_grid:.0f}s" if finding.periodicity.interval_grid else ""
     console.print(
         f"  mean_interval={finding.periodicity.mean_interval:.1f}s  "
         f"cv={finding.periodicity.cv:.4f}  jitter_ratio={finding.periodicity.jitter_ratio:.2f}{grid}"  # noqa: E501
@@ -1309,37 +1208,22 @@ def explain_cmd(input, finding_id):
         )
     console.print(table)
 
-    allowlisted = any(
-        s.name == "destination_novelty" and "allowlisted" in s.evidence
-        for s in finding.signals.signals
-    )
+    allowlisted = any(s.name == "destination_novelty" and "allowlisted" in s.evidence for s in finding.signals.signals)
     if allowlisted:
-        console.print(
-            "  This destination is allowlisted; the score already reflects the 0.3x dampening."
-        )
+        console.print("  This destination is allowlisted; the score already reflects the 0.3x dampening.")
     else:
         console.print(
             f"  Counterfactual: if this destination were allowlisted, the score would be ~{finding.score * 0.3:.1f}."  # noqa: E501
         )
-    console.print(
-        "[dim]Scores rank investigation candidates; they are not proof of compromise.[/dim]"
-    )
+    console.print("[dim]Scores rank investigation candidates; they are not proof of compromise.[/dim]")
 
 
 @main.command("campaigns")
 @click.argument("inputs", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option(
-    "--min-hosts", type=int, default=2, show_default=True, help="Distinct sources required"
-)
-@click.option(
-    "--relax", is_flag=True, help="Fold IPs into /24 or /64 and hostnames into their parent domain"
-)
-@click.option(
-    "-f", "--output-format", type=click.Choice(["table", "json", "markdown"]), default="table"
-)
-@click.option(
-    "-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path"
-)
+@click.option("--min-hosts", type=int, default=2, show_default=True, help="Distinct sources required")
+@click.option("--relax", is_flag=True, help="Fold IPs into /24 or /64 and hostnames into their parent domain")
+@click.option("-f", "--output-format", type=click.Choice(["table", "json", "markdown"]), default="table")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
 def campaigns_cmd(inputs, min_hosts, relax, output_format, output):
     """Group saved findings by destination to spot infrastructure shared across hosts."""
     findings: list[Finding] = []
@@ -1350,9 +1234,7 @@ def campaigns_cmd(inputs, min_hosts, relax, output_format, output):
     if output_format == "json":
         target = output or "campaigns.json"
         payload = {"tool": "beacon-hunter", "campaigns": [c.to_dict() for c in results]}
-        Path(target).write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        Path(target).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         console.print(f"[green]Campaigns written to {target}[/green]")
         return
     if output_format == "markdown":
@@ -1383,9 +1265,7 @@ def campaigns_cmd(inputs, min_hosts, relax, output_format, output):
     table.add_column("Interval", justify="right")
     table.add_column("ATT&CK")
     for campaign in results:
-        confidence = ", ".join(
-            f"{name}:{count}" for name, count in sorted(campaign.confidence.items())
-        )
+        confidence = ", ".join(f"{name}:{count}" for name, count in sorted(campaign.confidence.items()))
         interval = campaign.interval_seconds
         table.add_row(
             escape(clean(campaign.key)),

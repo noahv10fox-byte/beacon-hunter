@@ -7,8 +7,6 @@ network code in the tool itself.
 
 from __future__ import annotations
 
-from typing import List
-
 from beacon_hunter.detection.scoring import Finding
 
 _HELP = {
@@ -20,12 +18,12 @@ _HELP = {
 }
 
 
-def _header(name: str) -> List[str]:
+def _header(name: str) -> list[str]:
     return [f"# HELP {name} {_HELP[name]}", f"# TYPE {name} gauge"]
 
 
 def write_prometheus(
-    findings: List[Finding],
+    findings: list[Finding],
     path: str,
     min_score: int = 0,
     suppressed: int = 0,
@@ -37,7 +35,7 @@ def write_prometheus(
         counts[f.confidence] = counts.get(f.confidence, 0) + 1
     top = max(filtered, key=lambda f: f.score, default=None)
 
-    lines: List[str] = []
+    lines: list[str] = []
     lines += _header("beacon_hunter_findings")
     for confidence, count in counts.items():
         lines.append(f'beacon_hunter_findings{{confidence="{confidence}"}} {count}')
@@ -48,8 +46,6 @@ def write_prometheus(
     lines += _header("beacon_hunter_top_score")
     lines.append(f"beacon_hunter_top_score {top.score if top else 0.0:.1f}")
     lines += _header("beacon_hunter_mean_interval_seconds")
-    lines.append(
-        f"beacon_hunter_mean_interval_seconds {top.periodicity.mean_interval if top else 0.0:.2f}"
-    )
+    lines.append(f"beacon_hunter_mean_interval_seconds {top.periodicity.mean_interval if top else 0.0:.2f}")
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")

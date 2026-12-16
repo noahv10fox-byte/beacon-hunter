@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import List, Optional
 
 from beacon_hunter.ingest.base import Event
 
@@ -19,18 +18,18 @@ class PeriodicityResult:
     cv: float = 1.0  # coefficient of variation (std/mean)
     min_interval: float = 0.0
     max_interval: float = 0.0
-    dominant_period: Optional[float] = None
+    dominant_period: float | None = None
     jitter_ratio: float = 0.0  # fraction of intervals within tolerance of mean
     is_periodic: bool = False  # strict (low CV)
     is_jittered: bool = False  # periodic within jitter tolerance
     autocorr_peak: float = 0.0  # best autocorrelation value
     # Nearest "scheduler grid" the mean interval lands on (60, 300, 3600, ...),
     # when the fit is within 2%. A hint for triage, not a scoring input.
-    interval_grid: Optional[float] = None
-    intervals: List[float] = field(default_factory=list)
+    interval_grid: float | None = None
+    intervals: list[float] = field(default_factory=list)
     # Session segmentation: a long gap splits the stream into sessions.
     session_count: int = 1
-    session_sizes: List[int] = field(default_factory=list)
+    session_sizes: list[int] = field(default_factory=list)
     gap_count: int = 0
     max_gap: float = 0.0
 
@@ -80,7 +79,7 @@ GRID_CANDIDATES = (
 )
 
 
-def _grid_hint(mean: float, cv: float) -> Optional[float]:
+def _grid_hint(mean: float, cv: float) -> float | None:
     """Return the scheduler period the mean interval matches, if any."""
     if mean <= 0 or cv > 0.35:
         return None
@@ -90,7 +89,7 @@ def _grid_hint(mean: float, cv: float) -> Optional[float]:
     return None
 
 
-def segment_sessions(events, gap_factor: float = 10.0) -> List[List]:
+def segment_sessions(events, gap_factor: float = 10.0) -> list[list]:
     """Split events into sessions separated by gaps much larger than the median.
 
     A gap is an inter-arrival interval greater than ``gap_factor`` times the
@@ -117,7 +116,7 @@ def segment_sessions(events, gap_factor: float = 10.0) -> List[List]:
     threshold = median_gap * float(gap_factor)
     if not (threshold > 0 and threshold != float("inf")):
         return [list(ordered)]
-    sessions: List[List] = []
+    sessions: list[list] = []
     current = [ordered[0]]
     gap_count = 0
     max_gap_seen = 0.0
@@ -142,7 +141,7 @@ detect_sessions = segment_sessions
 
 
 def analyze_periodicity(
-    events: List[Event],
+    events: list[Event],
     min_samples: int = 5,
     cv_threshold: float = 0.20,
     jitter_tolerance: float = 0.20,
@@ -208,11 +207,7 @@ def analyze_periodicity(
             if best_cv is None or cv < best_cv:
                 best_cv = cv
                 best_session = sess
-        if (
-            best_session is not None
-            and best_cv is not None
-            and (result.cv is None or best_cv < result.cv)
-        ):
+        if best_session is not None and best_cv is not None and (result.cv is None or best_cv < result.cv):
             chosen_events = best_session
 
     ts_sorted = sorted(e.ts_epoch for e in chosen_events)
@@ -265,9 +260,7 @@ def analyze_periodicity(
         result.is_periodic = True
 
     # Jittered periodic: enough intervals within tolerance OR strong autocorrelation
-    if result.sample_count >= min_samples and (
-        result.jitter_ratio >= jitter_min_ratio or result.autocorr_peak >= 0.6
-    ):
+    if result.sample_count >= min_samples and (result.jitter_ratio >= jitter_min_ratio or result.autocorr_peak >= 0.6):
         result.is_jittered = True
 
     return result

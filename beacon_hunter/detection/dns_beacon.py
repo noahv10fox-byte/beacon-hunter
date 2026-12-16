@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List
 
 from publicsuffixlist import PublicSuffixList
 
@@ -30,7 +29,7 @@ class DnsFinding:
     score: float
     grade: str
     confidence: str
-    signals: List[Dict] = field(default_factory=list)
+    signals: list[dict] = field(default_factory=list)
 
 
 def _shannon_entropy(s: str) -> float:
@@ -66,13 +65,13 @@ def _grade(score: float) -> str:
     return "F"
 
 
-def analyze_dns_events(events: List[Event], config: Config) -> List[DnsFinding]:
+def analyze_dns_events(events: list[Event], config: Config) -> list[DnsFinding]:
     """Detect DNS beaconing from a list of DNS query events (dst = queried domain)."""
-    groups: Dict[str, Dict[str, List[Event]]] = defaultdict(lambda: defaultdict(list))
+    groups: dict[str, dict[str, list[Event]]] = defaultdict(lambda: defaultdict(list))
     for e in events:
         groups[e.src_ip][_base_domain(e.dst)].append(e)
 
-    findings: List[DnsFinding] = []
+    findings: list[DnsFinding] = []
     for src_ip, by_base in groups.items():
         for base, evs in by_base.items():
             if len(evs) < config.min_samples:
@@ -92,7 +91,7 @@ def analyze_dns_events(events: List[Event], config: Config) -> List[DnsFinding]:
             entropies = [_shannon_entropy(s) for s in subdomains if s]
             max_ent = max(entropies) if entropies else 0.0
 
-            signals: List[Dict] = []
+            signals: list[dict] = []
             score = 0.0
             if periodicity.is_any_periodic:
                 signals.append(
@@ -131,9 +130,7 @@ def analyze_dns_events(events: List[Event], config: Config) -> List[DnsFinding]:
                 )
                 score += 25
             if len(evs) >= config.min_samples * 2:
-                signals.append(
-                    {"name": "high_query_volume", "score": 10, "evidence": f"{len(evs)} queries"}
-                )
+                signals.append({"name": "high_query_volume", "score": 10, "evidence": f"{len(evs)} queries"})
                 score += 10
             if config.is_ioc(base):
                 signals.append(

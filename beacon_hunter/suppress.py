@@ -16,7 +16,7 @@ import hashlib
 import json
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Set
+from typing import Any
 
 FINGERPRINT_KEY = "beaconHunter/v1"
 
@@ -37,7 +37,7 @@ def fingerprint_of(finding) -> str:
     )
 
 
-def load_suppressions(path: str) -> Set[str]:
+def load_suppressions(path: str) -> set[str]:
     """Load accepted findings from a JSON file.
 
     Accepted shapes::
@@ -67,7 +67,7 @@ def load_suppressions(path: str) -> Set[str]:
     else:
         raise ValueError(f"{path}: expected a list or an object at the top level")
 
-    out: Set[str] = set()
+    out: set[str] = set()
     for item in entries:
         value = item.get("fingerprint") or item.get("id") if isinstance(item, dict) else item
         if not isinstance(value, str):
@@ -80,7 +80,7 @@ def load_suppressions(path: str) -> Set[str]:
     return out
 
 
-def is_suppressed(finding, suppressed: Set[str]) -> bool:
+def is_suppressed(finding, suppressed: set[str]) -> bool:
     if not suppressed:
         return False
     return fingerprint_of(finding) in suppressed

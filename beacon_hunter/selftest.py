@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import random
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List
 
 from beacon_hunter.config import Config
 from beacon_hunter.detection.dns_beacon import analyze_dns_events
@@ -20,9 +19,7 @@ from beacon_hunter.ingest.base import Event
 _BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
-def _beacon(
-    dst: str, n: int, interval: float, jitter: float, src: str = "10.0.0.5", seed: int = 1
-) -> List[Event]:
+def _beacon(dst: str, n: int, interval: float, jitter: float, src: str = "10.0.0.5", seed: int = 1) -> list[Event]:
     rng = random.Random(seed)  # nosec
     t = 0.0
     events = []
@@ -43,15 +40,15 @@ def _beacon(
     return events
 
 
-def _score(events: List[Event], cfg: Config, jitter_tolerance: float = 0.20):
+def _score(events: list[Event], cfg: Config, jitter_tolerance: float = 0.20):
     p = analyze_periodicity(events, min_samples=5, jitter_tolerance=jitter_tolerance)
     sig = compute_signals(events, p, cfg, baseline=None)
     return p, score_finding(events, p, sig, cfg, finding_counter=0)
 
 
-def run_selftest() -> List[Dict]:
+def run_selftest() -> list[dict]:
     """Return a list of {name, ok, detail} scenario results."""
-    results: List[Dict] = []
+    results: list[dict] = []
     cfg = Config()
 
     # 1. Fixed-interval beacon should be detected as periodic with a high score.
@@ -76,9 +73,7 @@ def run_selftest() -> List[Dict]:
 
     # 3. Random noise should not be classified as periodic.
     p, _ = _score(_beacon("bench-noise.example", 15, 120, 110, seed=3), cfg)
-    results.append(
-        {"name": "random noise not periodic", "ok": not p.is_periodic, "detail": f"cv={p.cv:.3f}"}
-    )
+    results.append({"name": "random noise not periodic", "ok": not p.is_periodic, "detail": f"cv={p.cv:.3f}"})
 
     # 4. Allowlist should dampen an otherwise periodic destination.
     cfg_allow = Config(allowlist=["*.example"])
@@ -131,9 +126,7 @@ def run_selftest() -> List[Dict]:
                 fh.write("2026-01-01T00:01:00Z,10.0.0.5,ingest.example,443,10,20\n")
             parsed = parse_csv(path)
         ok = len(parsed) == 2 and parsed[0].dst == "ingest.example" and parsed[0].dst_port == 443
-        results.append(
-            {"name": "CSV ingest round-trip", "ok": ok, "detail": f"events={len(parsed)}"}
-        )
+        results.append({"name": "CSV ingest round-trip", "ok": ok, "detail": f"events={len(parsed)}"})
     except Exception as exc:  # pragma: no cover - defensive
         results.append({"name": "CSV ingest round-trip", "ok": False, "detail": f"error: {exc}"})
 

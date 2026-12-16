@@ -14,7 +14,6 @@ Reading a growing log file is deceptively tricky:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Optional
 
 #: Cap for a single unterminated line; protects memory on pathological files.
 MAX_PARTIAL_BYTES = 8 * 1024 * 1024
@@ -29,7 +28,7 @@ class LineTailer:
         self.rotations = 0
         self.rotated = False
         self._buffer = ""
-        self._identity: Optional[tuple[int, int]] = None
+        self._identity: tuple[int, int] | None = None
         self._prefix = b""
         self._prefix_len = 256
 
@@ -40,7 +39,7 @@ class LineTailer:
         self._prefix = b""
         self._prefix_len = 256
 
-    def read_new(self) -> List[str]:
+    def read_new(self) -> list[str]:
         """Return lines appended since the previous call (complete lines only)."""
         self.rotated = False
         try:
@@ -62,10 +61,7 @@ class LineTailer:
                     current_prefix = fh.read(min(self._prefix_len, size))
             except OSError:
                 current_prefix = b""
-            if (
-                self._prefix
-                and current_prefix[: len(self._prefix)] != self._prefix[: len(current_prefix)]
-            ):
+            if self._prefix and current_prefix[: len(self._prefix)] != self._prefix[: len(current_prefix)]:
                 rotated = True
 
         if rotated:

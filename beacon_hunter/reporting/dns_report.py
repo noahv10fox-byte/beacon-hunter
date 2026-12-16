@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import math
 from datetime import datetime, timezone
-from typing import Dict, List
 
 from beacon_hunter import __version__
 from beacon_hunter.detection.dns_beacon import DnsFinding
@@ -31,7 +30,7 @@ def _finite(value, default: float = 0.0) -> float:
     return v if math.isfinite(v) else default
 
 
-def _periodicity(p) -> Dict:
+def _periodicity(p) -> dict:
     return {
         "cv": round(_finite(p.cv, 1.0), 4),
         "mean_interval": round(_finite(p.mean_interval), 2),
@@ -45,7 +44,7 @@ def _periodicity(p) -> Dict:
     }
 
 
-def dns_finding_to_dict(f: DnsFinding) -> Dict:
+def dns_finding_to_dict(f: DnsFinding) -> dict:
     signals = []
     for s in f.signals:
         if not isinstance(s, dict):
@@ -74,34 +73,26 @@ def dns_finding_to_dict(f: DnsFinding) -> Dict:
     }
 
 
-def dns_summary(findings: List[DnsFinding]) -> Dict:
+def dns_summary(findings: list[DnsFinding]) -> dict:
     by_confidence = {"high": 0, "medium": 0, "low": 0}
-    per_source: Dict[str, Dict] = {}
-    per_domain: Dict[str, Dict] = {}
+    per_source: dict[str, dict] = {}
+    per_domain: dict[str, dict] = {}
     for f in findings:
         by_confidence[f.confidence] = by_confidence.get(f.confidence, 0) + 1
-        src = per_source.setdefault(
-            f.src_ip, {"src_ip": clean(f.src_ip), "findings": 0, "max_score": 0.0}
-        )
+        src = per_source.setdefault(f.src_ip, {"src_ip": clean(f.src_ip), "findings": 0, "max_score": 0.0})
         src["findings"] += 1
         src["max_score"] = max(src["max_score"], _finite(f.score))
-        dom = per_domain.setdefault(
-            f.base_domain, {"base_domain": clean(f.base_domain), "findings": 0, "max_score": 0.0}
-        )
+        dom = per_domain.setdefault(f.base_domain, {"base_domain": clean(f.base_domain), "findings": 0, "max_score": 0.0})
         dom["findings"] += 1
         dom["max_score"] = max(dom["max_score"], _finite(f.score))
-    top_sources = sorted(
-        per_source.values(), key=lambda d: (d["max_score"], d["findings"]), reverse=True
-    )[:20]
-    top_domains = sorted(
-        per_domain.values(), key=lambda d: (d["max_score"], d["findings"]), reverse=True
-    )[:20]
+    top_sources = sorted(per_source.values(), key=lambda d: (d["max_score"], d["findings"]), reverse=True)[:20]
+    top_domains = sorted(per_domain.values(), key=lambda d: (d["max_score"], d["findings"]), reverse=True)[:20]
     for d in top_sources + top_domains:
         d["max_score"] = round(d["max_score"], 1)
     return {"by_confidence": by_confidence, "top_sources": top_sources, "top_domains": top_domains}
 
 
-def write_dns_json(findings: List[DnsFinding], path: str, min_score: int = 0) -> None:
+def write_dns_json(findings: list[DnsFinding], path: str, min_score: int = 0) -> None:
     filtered = sorted(
         [f for f in findings if _finite(f.score) >= min_score],
         key=lambda f: _finite(f.score),

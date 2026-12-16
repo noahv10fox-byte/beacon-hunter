@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import List
 
 from beacon_hunter import __version__
 from beacon_hunter.detection.scoring import Finding
@@ -22,7 +21,7 @@ def _level(score: float) -> str:
     return "note"
 
 
-def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
+def write_sarif(findings: list[Finding], path: str, min_score: int = 0) -> None:
     """Write findings to a SARIF 2.1.0 file."""
     filtered = [f for f in findings if f.score >= min_score]
 
@@ -85,9 +84,7 @@ def write_sarif(findings: List[Finding], path: str, min_score: int = 0) -> None:
                             {
                                 "id": "beacon-periodic-communication",
                                 "name": "PeriodicCommunication",
-                                "shortDescription": {
-                                    "text": "Detects periodic beacon-like communication patterns."
-                                },
+                                "shortDescription": {"text": "Detects periodic beacon-like communication patterns."},
                                 "fullDescription": {
                                     "text": "Flags destination communications with suspiciously regular intervals "
                                     "(including jittered beacons), novel destinations, unusual ports, IOC matches, "

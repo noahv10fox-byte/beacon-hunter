@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import html
 from datetime import datetime, timezone
-from typing import List
 
 from beacon_hunter.detection.scoring import Finding
 from beacon_hunter.mitre import techniques_for
@@ -16,11 +15,9 @@ def _esc(s) -> str:
     return html.escape(clean(s), quote=True)
 
 
-def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
+def write_html(findings: list[Finding], path: str, min_score: int = 0) -> None:
     """Write an HTML dashboard of findings."""
-    filtered = sorted(
-        [f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True
-    )
+    filtered = sorted([f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True)
 
     # Top destinations
     dst_counts: dict = {}
@@ -37,9 +34,7 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
     rows = []
     for f in filtered:
         sigs = "".join(
-            f"<li><b>{_esc(s.name)}</b> ({s.score:.0f}×{s.weight}): {_esc(s.evidence)}</li>"
-            for s in f.signals.signals
-            if s.score > 0
+            f"<li><b>{_esc(s.name)}</b> ({s.score:.0f}×{s.weight}): {_esc(s.evidence)}</li>" for s in f.signals.signals if s.score > 0
         )
         mitre = ", ".join(t["id"] for t in techniques_for(f))
         rows.append(
@@ -59,9 +54,7 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
         )
 
     top_dst_html = "".join(f"<li>{_esc(d)} — {int(c)} events</li>" for d, c in top_dsts)
-    timeline_html = "".join(
-        f"<li>{_esc(h)}: {int(c)} finding(s)</li>" for h, c in sorted(timeline.items())
-    )
+    timeline_html = "".join(f"<li>{_esc(h)}: {int(c)} finding(s)</li>" for h, c in sorted(timeline.items()))
 
     doc = f"""<!DOCTYPE html>
 <html lang="en">

@@ -7,7 +7,7 @@ import re
 from dataclasses import MISSING, dataclass, field, fields
 from datetime import timedelta, timezone, tzinfo
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any
 
 try:
     import yaml  # type: ignore
@@ -75,11 +75,11 @@ class Config:
     min_score: int = 70
 
     # Allowlist: known-good destinations (exact or *.suffix)
-    allowlist: List[str] = field(default_factory=list)
+    allowlist: list[str] = field(default_factory=list)
 
     # Internal IOC reputation lists (raise confidence when matched)
-    ioc_domains: List[str] = field(default_factory=list)
-    ioc_ips: List[str] = field(default_factory=list)
+    ioc_domains: list[str] = field(default_factory=list)
+    ioc_ips: list[str] = field(default_factory=list)
 
     # Baseline
     baseline_window_days: int = 7
@@ -92,12 +92,8 @@ class Config:
     volume_anomaly_ratio: float = 3.0  # ratio vs baseline to flag volume anomaly
 
     # Port context
-    unusual_ports: List[int] = field(
-        default_factory=lambda: [4444, 1337, 8080, 8443, 9001, 9090, 3389, 5900]
-    )
-    common_ports: List[int] = field(
-        default_factory=lambda: [80, 443, 53, 22, 25, 587, 993, 995, 123, 389, 636, 445, 139]
-    )
+    unusual_ports: list[int] = field(default_factory=lambda: [4444, 1337, 8080, 8443, 9001, 9090, 3389, 5900])
+    common_ports: list[int] = field(default_factory=lambda: [80, 443, 53, 22, 25, 587, 993, 995, 123, 389, 636, 445, 139])
 
     # Business-hours window used for the time-window signal. Timestamps are
     # stored in UTC; this timezone decides what "local hours" means.
@@ -105,7 +101,7 @@ class Config:
     timezone: str = "UTC"
     business_hours_start: int = 8
     business_hours_end: int = 18
-    business_days: List[int] = field(default_factory=lambda: [0, 1, 2, 3, 4])  # Mon-Fri (0=Mon)
+    business_days: list[int] = field(default_factory=lambda: [0, 1, 2, 3, 4])  # Mon-Fri (0=Mon)
 
     # Resolved tzinfo for `timezone` (not a config key).
     tz: Any = field(default=None, repr=False, compare=False)
@@ -120,7 +116,7 @@ class Config:
     stream_window_seconds: int = 3600  # rolling window
 
     output_format: str = "table"
-    output_file: Optional[str] = None
+    output_file: str | None = None
 
     def __post_init__(self) -> None:
         """Coerce obviously-wrong scalar types from YAML (e.g. quoted numbers).
@@ -210,7 +206,7 @@ class Config:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
     @classmethod
-    def load(cls, path: Optional[str] = None) -> Config:
+    def load(cls, path: str | None = None) -> Config:
         candidates = [path] if path else []
         candidates += ["beacon-hunter.yaml", "beacon_hunter.yaml", ".beacon-hunter.yaml"]
         for c in candidates:
@@ -219,7 +215,7 @@ class Config:
         return cls()
 
     @staticmethod
-    def _ip_in_cidr(value: str, pattern: str) -> Optional[bool]:
+    def _ip_in_cidr(value: str, pattern: str) -> bool | None:
         """True/False for a CIDR pattern, or None if either side is not an IP/CIDR."""
         if "/" not in pattern:
             return None
@@ -235,7 +231,7 @@ class Config:
             return False
         return ip in network
 
-    def _matches_pattern(self, value: str, patterns: List[str]) -> bool:
+    def _matches_pattern(self, value: str, patterns: list[str]) -> bool:
         v = (value or "").lower()
         for pattern in patterns:
             p = pattern.lower().strip()
@@ -257,6 +253,4 @@ class Config:
         return self._matches_pattern(dst, self.allowlist)
 
     def is_ioc(self, dst: str) -> bool:
-        return self._matches_pattern(dst, self.ioc_domains) or self._matches_pattern(
-            dst, self.ioc_ips
-        )
+        return self._matches_pattern(dst, self.ioc_domains) or self._matches_pattern(dst, self.ioc_ips)

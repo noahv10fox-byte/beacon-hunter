@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .base import Event, parse_ts
 from .io_utils import open_text
@@ -142,7 +142,7 @@ except (OverflowError, ValueError):  # pragma: no cover
 MAX_PORT = 65535
 
 
-def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
+def to_int(value: Any, default: int | None = None) -> int | None:
     """Coerce a CSV cell to int, tolerating blanks, '-', and floats like '12.0'."""
     if value is None:
         return default
@@ -168,7 +168,7 @@ def to_int(value: Any, default: Optional[int] = None) -> Optional[int]:
             return default
 
 
-def to_port(value: Any) -> Optional[int]:
+def to_port(value: Any) -> int | None:
     """Coerce to a valid TCP/UDP port, or None when out of range/invalid."""
     v = to_int(value)
     if v is None or v < 0 or v > MAX_PORT:
@@ -176,7 +176,7 @@ def to_port(value: Any) -> Optional[int]:
     return v
 
 
-def _find_col(headers: List[str], field: str) -> Optional[str]:
+def _find_col(headers: list[str], field: str) -> str | None:
     # Headers can contain None (trailing delimiters produce an unnamed column)
     # and human wording such as "Source address" or "Receive Time".
     normalized = [_norm_header(h) for h in headers]
@@ -191,16 +191,14 @@ def _find_col(headers: List[str], field: str) -> Optional[str]:
     return None
 
 
-def _clean(value: Any) -> Optional[str]:
+def _clean(value: Any) -> str | None:
     if value is None:
         return None
     s = str(value).strip()
     return None if s in ("", "-", "null", "None") else s
 
 
-def event_from_row(
-    row: Dict[str, Any], mapping: Dict[str, Optional[str]], source: str = "csv"
-) -> Event:
+def event_from_row(row: dict[str, Any], mapping: dict[str, str | None], source: str = "csv") -> Event:
     """Build an Event from a CSV/row dict using a resolved column mapping."""
     ts = parse_ts(row.get(mapping["ts"]) if mapping["ts"] else None)
     src_ip = (_clean(row.get(mapping["src_ip"])) or "") if mapping["src_ip"] else ""
@@ -208,9 +206,7 @@ def event_from_row(
     dst_port = to_port(row.get(mapping["dst_port"]) if mapping["dst_port"] else None)
     proto = (_clean(row.get(mapping["proto"])) or "tcp").lower() if mapping["proto"] else "tcp"
     bytes_sent = to_int(row.get(mapping["bytes_sent"]) if mapping["bytes_sent"] else None, 0) or 0
-    bytes_received = (
-        to_int(row.get(mapping["bytes_received"]) if mapping["bytes_received"] else None, 0) or 0
-    )
+    bytes_received = to_int(row.get(mapping["bytes_received"]) if mapping["bytes_received"] else None, 0) or 0
     user_agent = _clean(row.get(mapping["user_agent"])) if mapping["user_agent"] else None
     method = _clean(row.get(mapping["method"])) if mapping["method"] else None
     status_code = to_int(row.get(mapping["status_code"]) if mapping["status_code"] else None)
@@ -248,9 +244,9 @@ def _detect_delimiter(sample: str) -> str:
     return ","
 
 
-def parse_csv(path: str, delimiter: Optional[str] = None) -> List[Event]:
+def parse_csv(path: str, delimiter: str | None = None) -> list[Event]:
     """Parse a CSV file into normalized events. Delimiter is auto-detected if None."""
-    events: List[Event] = []
+    events: list[Event] = []
     try:
         with open_text(path, newline="") as f:
             sample = f.read(65536)

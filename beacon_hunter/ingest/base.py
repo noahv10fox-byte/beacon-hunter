@@ -6,7 +6,7 @@ import ipaddress
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 # datetime supports years 1..9999; these are the epoch bounds (seconds).
 _MIN_EPOCH = -62135596800.0  # 0001-01-01T00:00:00Z
@@ -20,15 +20,15 @@ class Event:
     ts: datetime
     src_ip: str
     dst: str  # destination host/ip/domain (normalized)
-    dst_port: Optional[int] = None
+    dst_port: int | None = None
     proto: str = "tcp"
     bytes_sent: int = 0
     bytes_received: int = 0
-    user_agent: Optional[str] = None
-    method: Optional[str] = None
-    status_code: Optional[int] = None
+    user_agent: str | None = None
+    method: str | None = None
+    status_code: int | None = None
     source: str = "unknown"
-    raw: Dict[str, Any] = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict)
 
     @property
     def ts_epoch(self) -> float:
@@ -41,7 +41,7 @@ class Event:
         return f"{self.src_ip}|{self.dst}|{port}|{proto}"
 
 
-def _from_epoch(value: float) -> Optional[datetime]:
+def _from_epoch(value: float) -> datetime | None:
     """Convert an epoch (seconds or milliseconds) to a UTC datetime, safely."""
     try:
         val = float(value)
@@ -60,7 +60,7 @@ def _from_epoch(value: float) -> Optional[datetime]:
         return None
 
 
-def parse_ts(value: Any) -> Optional[datetime]:
+def parse_ts(value: Any) -> datetime | None:
     """Parse a timestamp value into a UTC datetime. Returns None when unparseable."""
     if value is None:
         return None
@@ -127,7 +127,7 @@ def canonical_host(value: Any) -> str:
         return text.lower()
 
 
-def normalize_events(events: List[Event]) -> List[Event]:
+def normalize_events(events: list[Event]) -> list[Event]:
     """Canonicalize hosts, filter invalid events and sort by timestamp."""
     clean = []
     for e in events:

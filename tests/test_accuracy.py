@@ -18,9 +18,7 @@ from beacon_hunter.ingest.base import Event, normalize_events
 BASE = datetime(2026, 1, 5, tzinfo=timezone.utc)
 
 
-def _series(
-    src: str, dst: str, offsets: list[float], port: int = 443, sent: int = 120, recv: int = 80
-):
+def _series(src: str, dst: str, offsets: list[float], port: int = 443, sent: int = 120, recv: int = 80):
     return [
         Event(
             ts=BASE + timedelta(seconds=offset),

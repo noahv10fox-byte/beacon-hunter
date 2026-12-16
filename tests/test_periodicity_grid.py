@@ -11,12 +11,7 @@ BASE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
 def _events(step: float, n: int = 20) -> list:
-    return [
-        Event(
-            ts=BASE + timedelta(seconds=step * i), src_ip="10.0.0.5", dst="d.example", dst_port=443
-        )
-        for i in range(n)
-    ]
+    return [Event(ts=BASE + timedelta(seconds=step * i), src_ip="10.0.0.5", dst="d.example", dst_port=443) for i in range(n)]
 
 
 def test_exact_grid_is_detected():

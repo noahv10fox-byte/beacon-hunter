@@ -7,12 +7,11 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Set
 
 from beacon_hunter.ingest.base import Event
 
 
-def _finite(value) -> Optional[float]:
+def _finite(value) -> float | None:
     """Return a finite float, or None for non-numeric/NaN/inf values."""
     try:
         v = float(value)
@@ -21,7 +20,7 @@ def _finite(value) -> Optional[float]:
     return v if math.isfinite(v) else None
 
 
-def _str_set(value) -> Set[str]:
+def _str_set(value) -> set[str]:
     """Coerce an arbitrary JSON value into a set of non-empty lowercase strings."""
     if isinstance(value, str):
         value = [value]
@@ -34,14 +33,14 @@ def _str_set(value) -> Set[str]:
 class Baseline:
     """Learned normal traffic patterns from authorized historical telemetry."""
 
-    known_destinations: Set[str] = field(default_factory=set)
-    known_user_agents: Set[str] = field(default_factory=set)
-    typical_intervals: Dict[str, float] = field(default_factory=dict)  # dst -> mean seconds
-    typical_volume: Dict[str, float] = field(default_factory=dict)  # dst -> mean bytes/event
+    known_destinations: set[str] = field(default_factory=set)
+    known_user_agents: set[str] = field(default_factory=set)
+    typical_intervals: dict[str, float] = field(default_factory=dict)  # dst -> mean seconds
+    typical_volume: dict[str, float] = field(default_factory=dict)  # dst -> mean bytes/event
     # Per-source known destinations: supports "new destination from this host" signal
-    src_known_dsts: Dict[str, Set[str]] = field(default_factory=lambda: defaultdict(set))
+    src_known_dsts: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     window_days: int = 7
-    learned_at: Optional[datetime] = None
+    learned_at: datetime | None = None
 
     def is_known_destination(self, dst: str) -> bool:
         return (dst or "").lower() in self.known_destinations
@@ -54,13 +53,13 @@ class Baseline:
             return self.is_known_destination(dst)
         return (dst or "").lower() in known
 
-    def typical_interval_for(self, dst: str) -> Optional[float]:
+    def typical_interval_for(self, dst: str) -> float | None:
         return self.typical_intervals.get((dst or "").lower())
 
-    def typical_volume_for(self, dst: str) -> Optional[float]:
+    def typical_volume_for(self, dst: str) -> float | None:
         return self.typical_volume.get((dst or "").lower())
 
-    def is_known_ua(self, ua: Optional[str]) -> bool:
+    def is_known_ua(self, ua: str | None) -> bool:
         if ua is None:
             return True
         return ua in self.known_user_agents
@@ -122,10 +121,10 @@ class Baseline:
         return b
 
 
-def build_baseline(events: List[Event], window_days: int = 7) -> Baseline:
+def build_baseline(events: list[Event], window_days: int = 7) -> Baseline:
     """Learn a baseline from historical telemetry events."""
     baseline = Baseline(window_days=window_days, learned_at=datetime.now(timezone.utc))
-    by_dst: Dict[str, List[Event]] = defaultdict(list)
+    by_dst: dict[str, list[Event]] = defaultdict(list)
     for e in events:
         by_dst[e.dst].append(e)
 

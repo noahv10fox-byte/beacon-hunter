@@ -56,8 +56,7 @@ def test_cloudflare_like_headers(tmp_path):
 def test_comma_csv_still_wins_over_spaces(tmp_path):
     path = tmp_path / "normal.csv"
     path.write_text(
-        "timestamp,src_ip,dst,dst_port,user_agent\n"
-        "2026-01-05T09:00:00Z,10.0.0.5,evil.example,443,Mozilla/5.0 (Windows NT 10.0)\n",
+        "timestamp,src_ip,dst,dst_port,user_agent\n2026-01-05T09:00:00Z,10.0.0.5,evil.example,443,Mozilla/5.0 (Windows NT 10.0)\n",
         encoding="utf-8",
     )
     events = parse_csv(str(path))

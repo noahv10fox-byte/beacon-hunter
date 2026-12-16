@@ -66,10 +66,7 @@ def test_two_packets_still_evaluates_hostname():
 
 
 def test_equal_timestamps_do_not_crash():
-    events = [
-        Event(ts=BASE, src_ip="10.0.0.5", dst="kqwezxcvbnm1234567890evil.com", dst_port=443)
-        for _ in range(5)
-    ]
+    events = [Event(ts=BASE, src_ip="10.0.0.5", dst="kqwezxcvbnm1234567890evil.com", dst_port=443) for _ in range(5)]
     p = analyze_periodicity(events, min_samples=5)
     ss = compute_signals(events, p, Config(), None)
     sig = next(s for s in ss.signals if s.name == "suspicious_hostname")

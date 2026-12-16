@@ -53,9 +53,7 @@ def test_finding_roundtrip_dict():
 def test_report_command_rerenders_json(tmp_path):
     f = _finding()
     src = tmp_path / "f.json"
-    src.write_text(
-        json.dumps({"tool": "beacon-hunter", "findings": [f.to_dict()]}), encoding="utf-8"
-    )
+    src.write_text(json.dumps({"tool": "beacon-hunter", "findings": [f.to_dict()]}), encoding="utf-8")
     out = tmp_path / "r.html"
     runner = CliRunner()
     res = runner.invoke(main, ["report", str(src), "-f", "html", "-o", str(out)])

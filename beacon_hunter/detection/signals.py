@@ -137,9 +137,7 @@ def compute_signals(
 
         dest_evidence = "destination not in allowlist (unknown)"
 
-    ss.signals.append(
-        Signal(name="destination_novelty", score=dest_score, weight=0.20, evidence=dest_evidence)
-    )
+    ss.signals.append(Signal(name="destination_novelty", score=dest_score, weight=0.20, evidence=dest_evidence))
 
     # 3. IOC reputation
 
@@ -301,16 +299,10 @@ def compute_signals(
             if ratio > 2.0 or ratio < 0.5:
                 interval_deviation = True
 
-                interval_evidence = (
-                    f"interval {periodicity.mean_interval:.1f}s vs baseline "
-                    f"{typical_interval:.1f}s (ratio {ratio:.2f})"
-                )
+                interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (ratio {ratio:.2f})"
 
             else:
-                interval_evidence = (
-                    f"interval {periodicity.mean_interval:.1f}s vs baseline "
-                    f"{typical_interval:.1f}s (normal)"
-                )
+                interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (normal)"
 
     ss.signals.append(
         Signal(
@@ -339,25 +331,15 @@ def compute_signals(
             if len(short) >= 3 and len(long_ones) >= 1:
                 burst = True
 
-                burst_evidence = (
-                    f"burst pattern: {len(short)} short + {len(long_ones)} long intervals"
-                )
+                burst_evidence = f"burst pattern: {len(short)} short + {len(long_ones)} long intervals"
 
-    ss.signals.append(
-        Signal(
-            name="burst_pattern", score=50.0 if burst else 0.0, weight=0.05, evidence=burst_evidence
-        )
-    )
+    ss.signals.append(Signal(name="burst_pattern", score=50.0 if burst else 0.0, weight=0.05, evidence=burst_evidence))
 
     # 9. Small payload
 
     small_beacon = avg_bytes > 0 and avg_bytes < 500
 
-    small_evidence = (
-        f"small payload avg {avg_bytes:.0f} bytes/event (beacon-like)"
-        if small_beacon
-        else f"avg {avg_bytes:.0f} bytes/event"
-    )
+    small_evidence = f"small payload avg {avg_bytes:.0f} bytes/event (beacon-like)" if small_beacon else f"avg {avg_bytes:.0f} bytes/event"
 
     ss.signals.append(
         Signal(
@@ -650,11 +632,7 @@ def compute_signals(
 
     tw_evidence = f"{bh_count}/{len(events)} events in business hours ({bh_ratio:.0%})"
 
-    ss.signals.append(
-        Signal(
-            name="time_window", score=40.0 if stealthy else 0.0, weight=0.05, evidence=tw_evidence
-        )
-    )
+    ss.signals.append(Signal(name="time_window", score=40.0 if stealthy else 0.0, weight=0.05, evidence=tw_evidence))
 
     # 11. Long session: a destination kept alive for 30+ minutes is beacon-like
 
@@ -696,24 +674,17 @@ def compute_signals(
     if night_applicable:
         total_ts = sum(1 for e in events if e.ts is not None)
 
-        off_hours = sum(
-            1 for e in events if e.ts is not None and not _is_business_hours(e.ts, config)
-        )
+        off_hours = sum(1 for e in events if e.ts is not None and not _is_business_hours(e.ts, config))
 
         off_ratio = off_hours / total_ts if total_ts else 0.0
 
         if total_ts >= 5 and off_ratio >= 0.85:
             night_score = 45.0
 
-            night_evidence = (
-                f"{off_hours}/{total_ts} events outside business hours "
-                f"({off_ratio:.0%}) (night-only)"
-            )
+            night_evidence = f"{off_hours}/{total_ts} events outside business hours ({off_ratio:.0%}) (night-only)"
 
         else:
-            night_evidence = (
-                f"{off_hours}/{total_ts} events outside business hours ({off_ratio:.0%})"
-            )
+            night_evidence = f"{off_hours}/{total_ts} events outside business hours ({off_ratio:.0%})"
 
     ss.signals.append(
         Signal(
@@ -731,21 +702,13 @@ def compute_signals(
     weekend_evidence = "no timestamps"
     if weekend_applicable:
         total_ts = sum(1 for e in events if e.ts is not None)
-        weekend_events = sum(
-            1
-            for e in events
-            if e.ts is not None and e.ts.weekday() not in (config.business_days or [])
-        )
+        weekend_events = sum(1 for e in events if e.ts is not None and e.ts.weekday() not in (config.business_days or []))
         weekend_ratio = weekend_events / total_ts if total_ts else 0.0
         if total_ts >= 5 and weekend_ratio >= 0.85:
             weekend_score = 45.0
-            weekend_evidence = (
-                f"{weekend_events}/{total_ts} events on weekend days ({weekend_ratio:.0%})"
-            )
+            weekend_evidence = f"{weekend_events}/{total_ts} events on weekend days ({weekend_ratio:.0%})"
         else:
-            weekend_evidence = (
-                f"{weekend_events}/{total_ts} events on weekend days ({weekend_ratio:.0%})"
-            )
+            weekend_evidence = f"{weekend_events}/{total_ts} events on weekend days ({weekend_ratio:.0%})"
     ss.signals.append(
         Signal(
             name="weekend_activity",
@@ -783,10 +746,7 @@ def compute_signals(
         if total_ts >= 5 and hour_ratio >= 0.85:
             hour_score = 45.0
 
-            hour_evidence = (
-                f"{top_count}/{total_ts} events in hour {top_hour} "
-                f"({hour_ratio:.0%}) (hour-concentrated)"
-            )
+            hour_evidence = f"{top_count}/{total_ts} events in hour {top_hour} ({hour_ratio:.0%}) (hour-concentrated)"
 
         else:
             hour_evidence = f"top hour {top_hour}: {top_count}/{total_ts} events ({hour_ratio:.0%})"
@@ -808,11 +768,7 @@ def compute_signals(
 
     proto_anomaly = proto not in {"tcp", "udp"}
 
-    proto_evidence = (
-        f"non-standard transport protocol ({proto})"
-        if proto_anomaly
-        else f"standard transport protocol ({proto})"
-    )
+    proto_evidence = f"non-standard transport protocol ({proto})" if proto_anomaly else f"standard transport protocol ({proto})"
 
     ss.signals.append(
         Signal(
