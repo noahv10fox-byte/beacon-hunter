@@ -1,3 +1,13 @@
+[0.13.0] - 2026-12-16
+
+### Added
+- New detection signal `hour_concentration`: flags beacons firing almost entirely
+  within a single hour of the day.
+- Tests for the new signal in `tests/test_hour_concentration.py`.
+
+### Changed
+- Bumped version to 0.13.0.
+
 [0.12.0] - 2026-12-16
 
 ### Added

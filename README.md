@@ -39,6 +39,7 @@ beacon-hunter report results.json --format html
 - `time_window`: activity concentrated in specific hours.
 - `night_activity`: activity concentrated outside business hours (09:00-18:00).
 - `weekend_activity`: activity concentrated on non-business days.
+- `hour_concentration`: activity concentrated in a single hour of the day.
 - `volume`: consistent byte counts per beacon.
 
 ## Configuration

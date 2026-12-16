@@ -9,7 +9,7 @@ from beacon_hunter.cli import main
 
 
 def test_version() -> None:
-    assert __version__ == "0.12.0"
+    assert __version__ == "0.13.0"
 
 
 def test_help_runs() -> None:
