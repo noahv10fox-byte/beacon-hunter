@@ -826,4 +826,34 @@ def compute_signals(
         )
     )
 
+    # 16. Low jitter: beacons with near-zero interval variation are almost
+    # certainly machine-scheduled rather than human-driven.
+
+    low_jitter_applicable = periodicity.sample_count >= 2 and periodicity.mean_interval > 0
+
+    low_jitter_score = 0.0
+
+    low_jitter_evidence = "insufficient samples"
+
+    if low_jitter_applicable:
+        cv = periodicity.cv
+        if cv <= 0.02:
+            low_jitter_score = 70.0
+            low_jitter_evidence = f"ultra-low jitter (cv={cv:.4f})"
+        elif cv <= 0.05:
+            low_jitter_score = 40.0
+            low_jitter_evidence = f"very low jitter (cv={cv:.4f})"
+        else:
+            low_jitter_evidence = f"jitter cv={cv:.4f}"
+
+    ss.signals.append(
+        Signal(
+            name="low_jitter",
+            score=low_jitter_score,
+            weight=0.05,
+            evidence=low_jitter_evidence,
+            applicable=low_jitter_applicable,
+        )
+    )
+
     return ss

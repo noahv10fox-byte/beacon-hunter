@@ -1,3 +1,12 @@
+[0.15.0] - 2026-12-16
+
+### Added
+- New detection signal `low_jitter`: flags beacons with near-zero interval variation.
+- Tests for the new signal in `tests/test_low_jitter.py`.
+
+### Changed
+- Bumped version to 0.15.0.
+
 [0.14.0] - 2026-12-16
 
 ### Added
