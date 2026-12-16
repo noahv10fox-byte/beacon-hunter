@@ -1,20 +1,10 @@
 # Changelog
 
-## [0.9.0] - 2026-12-16
+## [0.10.0] - 2026-12-16
 
 ### Added
-- `long_session` signal: a destination that keeps a long-lived session (30+
-  events spanning at least 5 minutes) raises the score, so slow, persistent
-  C2 channels stand out. Short or low-volume sessions stay neutral.
-
-## [0.8.0] - 2026-12-15
-
-### Added
-- `data_exfiltration` signal: a destination that sends far more bytes than it
-  receives raises the score (90 when nothing is received, 80 for a sent/received
-  ratio of 10 or more, 50 for a ratio of 5 or more), so upload-only C2 and
-  exfiltration traffic stand out even when the beacon shape is weak. Balanced,
-  download-only and missing byte counters stay neutral.
+- `long_session` signal: a destination kept alive for 30+ minutes scores as
+  beacon-like, catching long-lived C2 sessions that periodicity alone misses.
 
 ## [0.7.0] - 2026-12-15
 
@@ -107,7 +97,131 @@ Format follows [Keep a Changelog](https://keepachangelog.com/), versioning uses
 - `selftest` command: six built-in synthetic scenarios (fixed beacon, jittered
   beacon, random noise, allowlist dampening, DNS DGA) as an install/health check.
 - `--top N` to limit table output to the highest-scoring findings.
-- `report` command to re-remeäw¨◊N∂—»ZÆ«.µ8^∂ä%jZﬁi‹´jtË≠Êù∂¶≠Êù∂ä%¢Îi∫ÿùÄx·∆M©âÈ]≤◊h∫⁄~«≠Îûton lists (`ioc_domains`, `ioc_ips`) and `--ioc` CLI flag.
+- `report` command to re-render a saved findings JSON into any format without
+  re-running detection (inputs larger than 256 MiB are refused).
+- Periodicity metadata exposes interval min/max and a scheduler-grid hint
+  (`grid=60s`) in JSON, SARIF and the console detail view.
+- `--format auto` infers CSV/JSON/Zeek from the file extension (`.gz` aware).
+- `--exclude REGEX` to hide matching findings for a single run without editing
+  the config or the acknowledgement file.
+- Stable finding fingerprints (`fingerprint` in JSON, SARIF `partialFingerprints`)
+  and `--ack-file` suppressions to hide already-triaged noise from reports and
+  from the CI gate.
+- `--since`/`--until` analysis windows and `--dedupe` for overlapping logs.
+- `config-check` command: prints effective settings, rejects unknown keys and
+  out-of-range values (min_samples, jitter tolerance, business hours, timezone).
+- `explain` command: per-signal contribution points, ATT&CK tags and a
+  counterfactual score if the destination were allowlisted.
+- `ack` command: turns a findings JSON into ack-file entries (fingerprint +
+  reason + destination) and merges with an existing ack file.
+- `campaigns` command: groups saved findings by shared destination
+  infrastructure across distinct sources; `--relax` folds IPv4 into /24, IPv6
+  into /64 and hostnames into their parent domain.
+- `docs/architecture.md`, `docs/tuning.md` and `docs/recipes.md`, plus a
+  standalone opt-in `scripts/forward_ndjson.py` webhook forwarder (the detector
+  itself stays network-free).
+- NDJSON output (`-f ndjson`) for line-oriented SIEM/shipper pipelines.
+- `--metrics-out` Prometheus textfile metrics (findings by confidence, top score,
+  suppressed count) for dashboards and alerting.
+- Labelled synthetic accuracy gate (`tests/test_accuracy.py`): 14 beacons,
+  10 noise hosts, 2 allowlisted services; asserts no noise or allowlist hits.
+- Dashboard screenshot (`docs/dashboard.png`) in the README.
+- Coverage gate (80%) in CI, a tag-triggered release workflow (pip-audit,
+  build, twine check, GitHub release), `CODE_OF_CONDUCT.md`, `CITATION.cff`,
+  `.editorconfig` and README badges.
+- Code is formatted with `ruff format` and CI enforces it; `.gitattributes`
+  normalizes line endings; Dependabot tracks pip and Actions updates.
+- `--allow` on `analyze`/`analyze-dns` to allowlist destinations inline, and
+  `--fail-on`/`--top` on `analyze-dns` for parity with `analyze`.
+- `selftest` gains a CSV ingest round-trip scenario, and the package metadata
+  now uses PEP 639 license expressions (wheel ships the LICENSE file).
+- Docker image (non-root, `selftest` as default command), `.dockerignore`,
+  pre-commit hooks, issue/PR templates, and a packaging CI job.
+
+### Added
+- Out-of-the-box parsing for AWS VPC Flow Logs (space-delimited), Palo Alto and
+  Cloudflare-style CSV exports: header normalization ("Source address",
+  "Receive Time") and many more column synonyms.
+
+### Changed
+- Business-hours signal now evaluates timestamps in a configurable timezone
+  (`timezone:` in config, `--tz` on the CLI, IANA name or fixed offset) instead
+  of implicitly using UTC. On Windows the `tzdata` package is installed so IANA
+  names resolve.
+- IPv4/IPv6 peers are canonicalized on ingest, so `2001:DB8::1` and
+  `2001:db8:0:0::1` are one peer instead of two weak findings.
+- Scoring excludes signals it could not evaluate (no baseline, no user-agent
+  data) via an `applicable` flag, so missing context no longer dilutes a strong
+  detection. A clean periodic beacon now reaches high confidence without a
+  baseline; random traffic stays low.
+- Signal serialization records `applicable` for auditing and round-trips
+  through `report`.
+
+### Fixed
+- Streaming mode no longer loses or corrupts events that arrive split across
+  polls: `LineTailer` buffers partial lines, resets on truncation/rotation, and
+  bounds memory for files without newlines.
+- Streaming alerts escape log-derived fields (Rich markup / terminal escapes).
+- CSV parsing no longer aborts on a single cell longer than the stdlib 128 KiB
+  field limit, and a header with unnamed (empty) columns no longer crashes.
+- Zeek parsing strips CRLF line endings and honours `#separator`, so Windows
+  copies of `conn.log`/`dns.log` no longer pollute fields with `\n`.
+- Corrupt/truncated `.gz` inputs, deeply nested JSON documents and malformed
+  JSONL lines are tolerated instead of raising, keeping all successfully parsed
+  events.
+- DNS JSON output is sanitized and never emits `NaN`/`Infinity` (invalid JSON).
+- Baseline files with hostile/corrupt values (strings where numbers/lists are
+  expected, `NaN`, bad timestamps) load safely.
+- Empty or unreadable input now exits with code 3 instead of 0, so a broken log
+  export cannot pass CI silently (`--allow-empty` restores the old behaviour).
+- SARIF results carry `partialFingerprints`, letting GitHub code scanning track
+  the same flow across runs instead of reopening duplicate alerts.
+- Ports outside 0-65535 are discarded instead of being treated as unusual ports.
+- Windows console output is UTF-8 when attached to a terminal, so tables no
+  longer show mojibake; redirected output keeps the caller's encoding.
+- ISO-8601 timestamp parsing uses the C `fromisoformat` fast path first
+  (measured ~3.8x faster than the previous strptime loop), and JSON ingest
+  builds one lowercase key map per object instead of rescanning per field.
+
+## [0.2.1] - 2026-12-06
+
+### Added
+- CSV report output (`-f csv`) with spreadsheet formula-injection protection
+  (CWE-1236) for SOC/spreadsheet workflows.
+- JSONL ingest is streamed line-by-line (with a per-line size cap) and whole-file
+  JSON is guarded by a 256 MiB limit to avoid memory exhaustion.
+- `--fail-on {none,low,medium,high}` CI gate that fails only at/above a confidence
+  level (combines score + confidence).
+- Transparent `.gz` decompression for CSV/JSON/Zeek inputs (gzip-bomb guarded).
+- CSV delimiter auto-detection (comma, semicolon, tab, pipe).
+- Multiple input files per run for `analyze`, `analyze-dns`, and `baseline`.
+- CLI overrides `--min-samples` and `--cv-threshold`.
+- `--ioc-file` to load IOCs from a text file (one per line, `#` comments).
+- Fuzz-style tests over random telemetry; fixed `to_int` crashing on
+  `inf`/`-inf`/`nan`/overflowing floats.
+
+### Security
+- Central sanitizer (`beacon_hunter.safe.clean`) strips ANSI/OSC escape
+  sequences, C0/C1 control characters, bidi overrides, collapses whitespace and
+  caps field length for every value originating from telemetry.
+- Console output escapes Rich markup and strips terminal escape sequences
+  (blocks terminal escape / log injection from malicious hostnames/UA).
+- HTML report HTML-escapes all dynamic cells and adds a restrictive
+  Content-Security-Policy (`default-src 'none'`) plus `no-referrer`.
+- Markdown report neutralizes link/image/HTML injection (escapes brackets,
+  backticks, pipes, `*`, `_`, and `&`).
+- JSON and SARIF reports sanitize string fields (defense in depth) while staying
+  valid JSON.
+- `tests/test_security.py` covers terminal/HTML/Markdown/JSON injection.
+
+## [0.2.0] - 2026-12-06
+
+### Added
+- Jitter-tolerant beacon detection: configurable `jitter_tolerance` /
+  `jitter_min_ratio`, within-tolerance interval ratio, and autocorrelation peak.
+- Confidence classification (`high`/`medium`/`low`) on every finding, combining
+  score, periodicity, and IOC reputation.
+- Internal IOC reputation lists (`ioc_domains`, `ioc_ips`) and `--ioc` CLI flag.
 - "New destination from this host" signal via per-source baseline destinations.
 - DNS beaconing module (`analyze-dns`) detecting periodic queries plus DGA-like
   patterns (long/high-entropy subdomains, many unique subdomains). Includes a
