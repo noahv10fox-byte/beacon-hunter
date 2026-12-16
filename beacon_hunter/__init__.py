@@ -1,4 +1,7 @@
-"""Beacon Hunter — detect periodic C2-like beaconing in authorized network telemetry."""
+from __future__ import annotations
 
-__version__ = "0.10.0"
+"""beacon-hunter: detect periodic C2-like beacons in network flows."""
+
+__version__ = "0.11.0"
+
 __all__ = ["__version__"]
