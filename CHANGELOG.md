@@ -1,3 +1,8 @@
+[0.16.1] - 2026-12-16
+
+### Fixed
+- Restore dev extra and valid pyproject metadata.
+
 [0.16.0] - 2026-12-16
 
 ### Added
