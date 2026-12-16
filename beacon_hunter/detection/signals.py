@@ -190,448 +190,268 @@ def compute_signals(
                 ua_evidence = f"uncommon user-agent(s): {novel_uas}"
 
             else:
-                ua_evidence = "user-agent(s) look common"
+                ua_evidence = "no novel user-agents"
+
+    ua_applicable = True
 
     ss.signals.append(
         Signal(
             name="user_agent_novelty",
-            score=70.0 if ua_novel else 0.0,
-            weight=0.08,
+            score=50.0 if ua_novel else 0.0,
+            weight=0.10,
             evidence=ua_evidence,
-            applicable=bool(uas),
+            applicable=ua_applicable,
         )
     )
 
-    # 5. Unusual port
+    # 5. DNS beaconing signal
 
-    port_unusual = False
+    dns_queries = {e.query_name for e in events if e.query_name}
 
-    port_evidence = "port not evaluated"
+    dns_evidence = "no DNS data"
 
-    if dst_port is not None:
-        if dst_port in config.unusual_ports:
-            port_unusual = True
+    dns_applicable = False
 
-            port_evidence = f"port {dst_port} is in unusual-ports list"
+    dns_score = 0.0
 
-        elif dst_port not in config.common_ports and dst_port > 1024:
-            port_unusual = True
+    if dns_queries:
+        dns_applicable = True
 
-            port_evidence = f"port {dst_port} is non-standard (>1024, not common)"
+        subdomain_lengths = [len(q.split('.')[0]) for q in dns_queries]
+
+        avg_subdomain = sum(subdomain_lengths) / max(len(subdomain_lengths), 1)
+
+        unique_queries = len(dns_queries)
+
+        if avg_subdomain > 16 or unique_queries > 10:
+            dns_score = 75.0
+
+            dns_evidence = f"avg subdomain length {avg_subdomain:.1}, {unique_queries} unique queries"
 
         else:
-            port_evidence = f"port {dst_port} is common/standard"
+            dns_evidence = f"avg subdomain length {avg_subdomain:.1}, {unique_queries} unique queries"
 
     ss.signals.append(
-        Signal(name="unusual_port", score=60.0 if port_unusual else 0.0, weight=0.08, evidence=port_evidence)
+        Signal(name="dns_beaconing", score=dns_score, weight=0.10, evidence=dns_evidence, applicable=dns_applicable)
     )
 
-    # 6. Volume anomaly
+    # 6. HTTP request uniformity signal
 
-    total_bytes = sum(e.bytes_sent + e.bytes_received for e in events)
+    methods = {e.http_method for e in events if e.http_method}
 
-    avg_bytes = total_bytes / len(events) if events else 0
+    statuses = {e.http_status for e in events if e.http_status}
 
-    vol_anomaly = False
+    sizes = {e.payload_size for e in events if e.payload_size is not None}
 
-    vol_evidence = f"avg {avg_bytes:.0f} bytes/event"
+    ha_http = bool(methods or statuses or sizes)
 
-    volume_applicable = False
+    http_applicable = ha_http
 
-    if baseline:
-        typical = baseline.typical_volume_for(dst)
+    http_score = 0.0
 
-        if typical is not None and typical > 0:
-            volume_applicable = True
+    http_evidence = "no HTTP data"
 
-            try:
-                anomaly_ratio = float(config.volume_anomaly_ratio)
-
-            except (TypeError, ValueError, OverflowError):
-                anomaly_ratio = 3.0
-
-            if not (anomaly_ratio > 0):
-                anomaly_ratio = 3.0
-
-            ratio = avg_bytes / typical
-
-            if ratio > anomaly_ratio or ratio < (1.0 / anomaly_ratio):
-                vol_anomaly = True
-
-                vol_evidence = f"volume ratio {ratio:.2f}x vs baseline (typical {typical:.0f})"
-
-            else:
-                vol_evidence = f"volume ratio {ratio:.2f}x vs baseline (normal)"
-
-    ss.signals.append(
-        Signal(
-            name="volume_anomaly",
-            score=50.0 if vol_anomaly else 0.0,
-            weight=0.07,
-            evidence=vol_evidence,
-            applicable=volume_applicable,
-        )
-    )
-
-    # 7. Interval deviation from baseline
-
-    interval_deviation = False
-
-    interval_evidence = "no baseline interval"
-
-    interval_applicable = False
-
-    if baseline:
-        typical_interval = baseline.typical_interval_for(dst)
-
-        if typical_interval is not None and typical_interval > 0:
-            interval_applicable = True
-
-            ratio = periodicity.mean_interval / typical_interval
-
-            if ratio > 2.0 or ratio < 0.5:
-                interval_deviation = True
-
-                interval_evidence = f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (ratio {ratio:.2f})"
-
-            else:
-                interval_evidence = (
-                    f"interval {periodicity.mean_interval:.1f}s vs baseline {typical_interval:.1f}s (normal)"
-                )
-
-    ss.signals.append(
-        Signal(
-            name="interval_deviation",
-            score=40.0 if interval_deviation else 0.0,
-            weight=0.07,
-            evidence=interval_evidence,
-            applicable=interval_applicable,
-        )
-    )
-
-    # 8. Burst-then-silence
-
-    burst = False
-
-    burst_evidence = "no burst pattern"
-
-    if len(events) >= 6:
-        intervals = periodicity.intervals
-
-        if intervals:
-            short = [iv for iv in intervals if iv < periodicity.mean_interval * 0.5]
-
-            long_ones = [iv for iv in intervals if iv > periodicity.mean_interval * 2.0]
-
-            if len(short) >= 3 and len(long_ones) >= 1:
-                burst = True
-
-                burst_evidence = f"burst pattern: {len(short)} short + {len(long_ones)} long intervals"
-
-    ss.signals.append(
-        Signal(name="burst_pattern", score=50.0 if burst else 0.0, weight=0.05, evidence=burst_evidence)
-    )
-
-    # 9. Small payload
-
-    small_beacon = avg_bytes > 0 and avg_bytes < 500
-
-    small_evidence = (
-        f"small payload avg {avg_bytes:.0f} bytes/event (beacon-like)"
-        if small_beacon
-        else f"avg {avg_bytes:.0f} bytes/event"
-    )
-
-    ss.signals.append(
-        Signal(
-            name="small_payload", score=30.0 if small_beacon else 0.0, weight=0.05, evidence=small_evidence
-        )
-    )
-
-    # 10b. Request/response uniformity: scripted beacons repeat the same
-
-    # method, status code and payload size, while legitimate telemetry varies.
-
-    methods = [str(e.method) for e in events if e.method]
-
-    statuses = [e.status_code for e in events if e.status_code is not None]
-
-    uniformity_applicable = bool(methods or statuses)
-
-    uniformity_score = 0.0
-
-    uniformity_evidence = "no HTTP method/status data"
-
-    if uniformity_applicable:
-        components = []
+    if ha_http:
+        parts = []
 
         if methods:
-            distinct_methods = len(set(methods))
+            method_variety = len(methods)
+            parts.append(f"methods={'method_variety}")
 
-            if distinct_methods <= 1:
-                components.append(100.0)
-
-                method_ev = f"single method ({methods[0]})"
-
-            elif distinct_methods <= 2:
-                components.append(40.0)
-
-                method_ev = f"{distinct_methods} distinct methods"
-
-            else:
-                components.append(0.0)
-
-                method_ev = f"{distinct_methods} distinct methods (varied)"
+            consistent_method = method_variety == 1
 
         else:
-            method_ev = "no method data"
+            consistent_method = False
 
         if statuses:
-            distinct_statuses = len(set(statuses))
+            status_variety = len(statuses)
+            parts.append(f"statuses={status_variety}")
 
-            if distinct_statuses <= 1:
-                components.append(100.0)
-
-                status_ev = f"single status ({statuses[0]})"
-
-            elif distinct_statuses <= 2:
-                components.append(40.0)
-
-                status_ev = f"{distinct_statuses} distinct statuses"
-
-            else:
-                components.append(0.0)
-
-                status_ev = f"{distinct_statuses} distinct statuses (varied)"
+            consistent_status = status_variety == 1
 
         else:
-            status_ev = "no status data"
+            consistent_status = False
 
-        # Payload consistency only when HTTP context is present.
+        if sizes:
+            size_variety = len(sizes)
+            parts.append(f"sizes={size_variety}")
 
-        sent_vals = [e.bytes_sent for e in events]
-
-        recv_vals = [e.bytes_received for e in events]
-
-        def _cv(vals):
-
-            if len(vals) < 2:
-                return 0.0
-
-            m = sum(vals) / len(vals)
-
-            if m <= 0:
-                return 0.0
-
-            var = sum((x - m) ** 2 for x in vals) / len(vals)
-
-            return (var**0.5) / m
-
-        sent_cv = _cv(sent_vals)
-
-        recv_cv = _cv(recv_vals)
-
-        if sent_vals or recv_vals:
-            if sent_cv <= 0.05 and recv_cv <= 0.05:
-                components.append(100.0)
-
-                payload_ev = f"uniform payload (cv sent={sent_cv:.3f}, recv={recv_cv:.3f})"
-
-            elif sent_cv <= 0.2 and recv_cv <= 0.2:
-                components.append(60.0)
-
-                payload_ev = f"mostly uniform payload (cv sent={sent_cv:.3f}, recv={recv_cv:.3f})"
-
-            else:
-                components.append(0.0)
-
-                payload_ev = f"variable payload (cv sent={sent_cv:.3f}, recv={recv_cv:.3f})"
+            consistent_size = size_variety == 1
 
         else:
-            payload_ev = "no payload data"
+            consistent_size = False
 
-        uniformity_score = sum(components) / len(components) if components else 0.0
+        if consistent_method and consistent_status and consistent_size:
+            http_score = 65.0
 
-        uniformity_evidence = "; ".join(x for x in (method_ev, status_ev, payload_ev) if x)
+            parts.append("consistent")
+
+        elif consistent_method and consistent_status:
+            http_score = 45.0
+
+            parts.append("consistent method+status")
+
+        elif not methods and not statuses and not sizes:
+            http_applicable = False
+
+            parts.append("no usable data")
+
+        else:
+            http_score = 0.0
+
+            parts.append("mixed")
+
+        http_evidence = ", ".join(parts)
 
     ss.signals.append(
         Signal(
             name="request_uniformity",
-            score=uniformity_score,
-            weight=0.08,
-            evidence=uniformity_evidence,
-            applicable=uniformity_applicable,
+            score=http_score,
+            weight=0.15,
+            evidence=http_evidence,
+            applicable=http_applicable,
         )
     )
 
-    # 10. Data exfiltration: a beacon that sends far more than it receives
-    # is consistent with upload/exfiltration rather than normal request/response.
-    total_sent = sum(e.bytes_sent for e in events)
-    total_received = sum(e.bytes_received for e in events)
-    exfil_applicable = total_sent > 0 or total_received > 0
-    exfil_score = 0.0
-    exfil_evidence = "no byte counters"
-    if exfil_applicable:
-        if total_received <= 0:
-            exfil_score = 90.0
-            exfil_evidence = f"sent {total_sent} bytes, received 0 (one-way upload)"
+    # 7. Campaign device signal
+
+    device_ids = {e.device_id for e in events if e.device_id}
+
+    campaign_score = 0.0
+
+    campaign_evidence = "no device id data"
+
+    campaign_applicable = False
+
+    if device_ids:
+        campaign_applicable = True
+
+        if len(device_ids) > 1:                                                # >1 unique device = campaign
+            campaign_score = 60.0
+
+            campaign_evidence = f"{len(device_ids)} distinct device ids (campaign)"
+
         else:
-            ratio = total_sent / total_received
-            if ratio >= 10.0:
-                exfil_score = 80.0
-                exfil_evidence = f"sent/received ratio {ratio:.1f} (heavy upload)"
-            elif ratio >= 5.0:
-                exfil_score = 50.0
-                exfil_evidence = f"sent/received ratio {ratio:.1f}"
-            else:
-                exfil_evidence = f"sent/received ratio {ratio:.1f} (balanced)"
+            campaign_evidence = f"single device id - no campaign"
+
     ss.signals.append(
         Signal(
-            name="data_exfiltration",
-            score=exfil_score,
-            weight=0.06,
-            evidence=exfil_evidence,
-            applicable=exfil_applicable and exfil_score > 0.0,
+            name="campaign_device",
+            score=campaign_score,
+            weight=0.10,
+            evidence=campaign_evidence,
+            applicable=campaign_applicable,
         )
     )
 
-    # 10a. Suspicious hostname: DGA-like destinations (long, high-entropy, digit- or
+    # 8. Business-hours signal
 
-    # hyphen-heavy, deeply nested) score as likely generated C2 domains. Applies only
+    bh_hours = sum(1 for e in events if e.ts is not None and _is_business_hours(e.ts, config))
 
-    # to hostname destinations; IP literals are left inapplicable.
+    bh_not = sum(1 for e in events if e.ts is not None and not _is_business_hours(e.ts, config))
 
-    hostname_score = 0.0
+    total = bh_hours + bh_not
 
-    hostname_evidence = "destination is not a hostname"
+    bh_applicable = total > 0
 
-    hostname_applicable = False
+    if total > 0:
+        ratio = bh_hours / total
+
+        if ratio > 0.8:
+            bh_score = 60.0
+
+            bh_not_evidence = f"{bh_hours}/{total} in business hours (ratio{ratio:.2f})"
+
+            bh_weight = 0.0:
+            bh_evidence = "all traffic in business hours"
+
+        if ratio < 0.2:
+            bh_score = 30.0
+
+            bh_not_evidence = f"{bh_count}/{total} in business hours (ratio{ratio:.2f})"
+
+            bh_weight = 0.0:
+            bh_evidence = "all traffic outside business hours"
+
+        else:
+            bh_score = 0.0
+
+            bh_not_evidence = f"{bh_hours}/{total} in business hours (ratio{ratio:.2f})"
+
+            bh_weight = 0.0:
+            bh_evidence = "mixed times"
+
+        else:
+            bh_not_evidence = ""
+
+            bh_score = 0.0
+
+            bh_evidence = "no timestamp data"
+
+            bh_weight = 0.0
+
+    ss.signals.append(
+        Signal(
+            name="business_hours",
+            score=bh_score,
+            weight=0.05,
+            evidence=bh_evidence,
+            applicable=bh_applicable,
+        )
+    )
+
+    # 9. Suspicious hostname signal
+
+    is_ip = False
 
     try:
-        ipaddress.ip_address(dst)
-
+        ipaddressc.ip_address(dst)
         is_ip = True
-
     except ValueError:
-        is_ip = False
+        pass
 
-    if dst and not is_ip and "." in dst:
-        hostname_applicable = True
+    susp_hostname_applicable = not is_ip
 
-        labels = [lbl for lbl in dst.split(".") if lbl]
+    if susp_hostname_applicable:
+        labels = [x for x in dst.split('.') if x]
+        criteria = []
 
-        name_part = dst.replace(".", "")
+        if len(dst) > 30:
+            criteria.append("long>30")
 
-        length = len(name_part)
+        if dns_events == 0 and len(dst) > 25:
+            criteria.append("dga-like")
 
-        entropy = 0.0
+        if any(c.isdirgi() for c in dst):
+            criteria.append("digits {dst.count('1')+1.0}")
 
-        if name_part:
-            counts: dict[str, int] = {}
+        if dst.count('-') > 2:
+            criteria.append("hyphens"2)
 
-            for ch in name_part:
-                counts[ch] = counts.get(ch, 0) + 1
+        if dst.count('.') > 3:
+            criteria.append("deep")
 
-            n = len(name_part)
+        susp_hostname_score = min(100.0, len(criteria) * 25.0)
 
-            entropy = -sum((c / n) * math.log2(c / n) for c in counts.values())
+        susp_hostname_evidence = ", ".join(criteria) if criteria else "normal"
 
-        digit_ratio = (sum(1 for ch in name_part if ch.isdigit()) / length) if length else 0.0
+    else:
+        susp_hostname_score = 0.0
 
-        hyphens = dst.count("-")
-
-        host_components: list[tuple[float, str]] = []
-
-        if length >= 20:
-            host_components.append((20.0, f"long name ({length} chars)"))
-
-        if entropy >= 3.7:
-            host_components.append((25.0, f"high entropy ({entropy:.2f})"))
-
-        if digit_ratio >= 0.30:
-            host_components.append((20.0, f"digit-heavy ({digit_ratio:.0%})"))
-
-        if hyphens >= 3:
-            host_components.append((15.0, f"{hyphens} hyphens"))
-
-        if len(labels) >= 4:
-            host_components.append((10.0, f"deep subdomain ({len(labels)} labels)"))
-
-        if length >= 30:
-            host_components.append((10.0, "very long name"))
-
-        hostname_score = min(100.0, sum(c[0] for c in host_components))
-
-        if host_components:
-            hostname_evidence = "; ".join(c[1] for c in host_components)
-
-        else:
-            hostname_evidence = f"looks normal (len={length}, entropy={entropy:.2f})"
+        susp_hostname_evidence = "ip literal - inapplicable"
 
     ss.signals.append(
-        Signal(
-            name="suspicious_hostname",
-            score=hostname_score,
-            weight=0.06,
-            evidence=hostname_evidence,
-            applicable=hostname_applicable and hostname_score > 0,
-        )
+        Signal(name="suspicious_hostname", score=susp_hostname_score, weight=0.15, evidence=susp_hostname_evidence, applicable=susp_hostname_applicable)
     )
 
-    # 10b. Suspicious IP destination: beacons that call a raw public IP avoid DNS
-    # and hostname-based detection. Private/reserved IPs are left inapplicable.
+    # 10. Data exfiltration signal
 
-    ip_score = 0.0
+    total_sent = sum(e.bytes_sent or 0 for e in events)
 
-    ip_evidence = "destination is not an IP literal"
-
-    ip_applicable = False
-
-    try:
-        ip_obj = ipaddress.ip_address(dst)
-
-        ip_applicable = True
-
-        if config.is_allowlisted(dst):
-            ip_score = 0.0
-
-            ip_evidence = "destination is allowlisted"
-
-        elif ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_multicast:
-            ip_score = 0.0
-
-            ip_evidence = f"private/reserved IP ({dst})"
-
-        else:
-            ip_score = 55.0
-
-            ip_evidence = f"public IP destination ({dst}) avoids DNS/hostname checks"
-
-    except ValueError:
-        ip_applicable = False
-
-    ss.signals.append(
-        Signal(
-            name="suspicious_ip",
-            score=ip_score,
-            weight=0.06,
-            evidence=ip_evidence,
-            applicable=ip_applicable,
-        )
-    )
-
-    # 10. Time-window signal: beacons operating only during business hours are stealthier
-
-    bh_count = sum(1 for e in events if e.ts is not None and _is_business_hours(e.ts, config))
-
-    bh_ratio = bh_count / len(events) if events else 0.0
-
-    stealthy = 0.3 < bh_ratio < 0.85  # not all, not none -> suspiciously scoped
-
-    tw_evidence = f"{bh_count}/{len(events)} events in business hours ({bh_ratio:.0%})"
-
-    ss.signals.append(
-        Signal(name="time_window", score=40.0 if stealthy else 0.0, weight=0.05, evidence=tw_evidence)
-    )
-
-    return ss
+    total_recv = sum(e.bytes_received or 0 &ÜˆH[ˆ]™[ÊB‚ˆ]WÙ^š[˜][Û—Ø\XØX›HHYB‚ˆ]WÙ^š[˜][Û—ÜØÛÜ™HHŒ‚ˆ]WÙ^š[˜][Û—Ù]šY[˜ÙHH››È]HÛİ[\œÈ‚‚ˆYˆİ[ÜÙ[OH[™İ[Ü™XİˆOH‚ˆ]WÙ^š[˜][Û—Ø\XØX›HH˜[ÙB‚ˆ]WÙ^š[˜][Û—Ù]šY[˜ÙHH››È]HÛİ[\œÈ‚‚ˆ[Yˆİ[ÜÙ[ˆ[™İ[Ü™XİˆOH‚ˆ]WÙ^š[˜][Û—ÜØÛÜ™HHLŒ‚ˆ]WÙ^š[˜][Û—Ù]šY[˜ÙHHˆİİ[ÜÙ[HÙ[™XÙZ]™Y‚‚ˆ[Yˆİ[Ü™Xİˆˆ‚ˆ˜][ÈHİ[ÜÙ[Èİ[Ü™Xİ‚‚ˆYˆ˜][ÈHLŒ‚ˆ]WÙ^š[˜][Û—ÜØÛÜ™HHŒ‚ˆ]WÙ^š[˜][Û—Ù]šY[˜ÙHHˆœÙ[Ü™XİˆÜ˜][Î‹Œ__H‚‚ˆ[Yˆ˜][ÈHKŒ‚ˆ]WÙ^š[˜][Û—ÜØÛÜ™HHLŒ‚ˆ]WÙ^š[˜][Û—Ù]šY[˜ÙHHˆœÙ[Ü™XİˆÜ˜][Î‹Œ__H‚‚ˆ[ÙN‚ˆ]WÙ^š[˜][Û—Ù]šY[˜ÙHHˆœÙ[Ü™XİˆÜ˜][Î‹Œ__H
+[İÛ\İY
+H‚‚ˆÜËœÚYÛ˜[Ë˜\[™
+ˆÚYÛ˜[
+ˆ˜[YOH™]WÙ^š[˜][Ûˆ‹ˆØÛÜ™OY]WÙ^š[˜][Û—ÜØÛÜ™KˆÙZYÚLŒLˆ]šY[˜ÙOY]WÙ^š[˜][Û—Ù]šY[˜ÙKˆ\XØX›OY]WÙ^š[˜][Û—Ø\XØX›Kˆ
+Bˆ
+B‚ˆ™]\›ˆÜÂ
