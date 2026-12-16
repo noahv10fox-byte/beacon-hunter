@@ -38,6 +38,7 @@ beacon-hunter report results.json --format html
 - `entropy`: low payload/size entropy.
 - `time_window`: activity concentrated in specific hours.
 - `night_activity`: activity concentrated outside business hours (09:00-18:00).
+- `weekend_activity`: activity concentrated on non-business days.
 - `volume`: consistent byte counts per beacon.
 
 ## Configuration

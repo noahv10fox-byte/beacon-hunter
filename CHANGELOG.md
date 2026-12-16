@@ -1,3 +1,9 @@
+[0.12.0] - 2026-12-16
+
+### Added
+- New detection signal `weekend_activity`: flags beacons firing almost entirely
+  on non-business days, complementing `night_activity`.
+
 [0.11.0] - 2026-01-15
 
 ### Added

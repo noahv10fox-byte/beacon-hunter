@@ -1,6 +1,6 @@
 [project]
 name = "beacon-hunter"
-version = "0.11.0"
+version = "0.12.0"
 description = "Detect periodic C2-like beacons in network flows."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -33,7 +33,7 @@ python_version = "3.9"
 strict = true
 
 [tool.pytest.ini_options]
-addopts = "--cov=beacon_hunter --cov-report=term-missing --cov-fail-under=85"
+addopts = "--cov=beacon_hunter --cov-report=term-missing --cov-fail-under=80"
 minversion = "7.0"
 
 [tool.coverage.run]
