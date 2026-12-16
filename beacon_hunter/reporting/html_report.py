@@ -18,7 +18,9 @@ def _esc(s) -> str:
 
 def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
     """Write an HTML dashboard of findings."""
-    filtered = sorted([f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True)
+    filtered = sorted(
+        [f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True
+    )
 
     # Top destinations
     dst_counts: dict = {}
@@ -57,7 +59,9 @@ def write_html(findings: List[Finding], path: str, min_score: int = 0) -> None:
         )
 
     top_dst_html = "".join(f"<li>{_esc(d)} — {int(c)} events</li>" for d, c in top_dsts)
-    timeline_html = "".join(f"<li>{_esc(h)}: {int(c)} finding(s)</li>" for h, c in sorted(timeline.items()))
+    timeline_html = "".join(
+        f"<li>{_esc(h)}: {int(c)} finding(s)</li>" for h, c in sorted(timeline.items())
+    )
 
     doc = f"""<!DOCTYPE html>
 <html lang="en">

@@ -53,7 +53,9 @@ def test_finding_roundtrip_dict():
 def test_report_command_rerenders_json(tmp_path):
     f = _finding()
     src = tmp_path / "f.json"
-    src.write_text(json.dumps({"tool": "beacon-hunter", "findings": [f.to_dict()]}), encoding="utf-8")
+    src.write_text(
+        json.dumps({"tool": "beacon-hunter", "findings": [f.to_dict()]}), encoding="utf-8"
+    )
     out = tmp_path / "r.html"
     runner = CliRunner()
     res = runner.invoke(main, ["report", str(src), "-f", "html", "-o", str(out)])
@@ -98,7 +100,17 @@ def test_ioc_file_sets_high_confidence(tmp_path):
 
 def test_fuzz_json_event_from_random_dicts():
     rng = random.Random(1234)
-    keys = ["timestamp", "time", "ts", "src_ip", "dst", "dst_port", "bytes_sent", "user_agent", "proto"]
+    keys = [
+        "timestamp",
+        "time",
+        "ts",
+        "src_ip",
+        "dst",
+        "dst_port",
+        "bytes_sent",
+        "user_agent",
+        "proto",
+    ]
     for _ in range(300):
         obj = {}
         for k in rng.sample(keys, rng.randint(0, len(keys))):

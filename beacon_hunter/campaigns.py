@@ -81,7 +81,9 @@ class Campaign:
 
     @property
     def interval_seconds(self) -> Optional[float]:
-        intervals = [f.periodicity.mean_interval for f in self.findings if f.periodicity.mean_interval > 0]
+        intervals = [
+            f.periodicity.mean_interval for f in self.findings if f.periodicity.mean_interval > 0
+        ]
         return round(median(intervals), 1) if intervals else None
 
     @property
@@ -119,7 +121,9 @@ class Campaign:
         }
 
 
-def build_campaigns(findings: List[Finding], min_hosts: int = 2, relax: bool = False) -> List[Campaign]:
+def build_campaigns(
+    findings: List[Finding], min_hosts: int = 2, relax: bool = False
+) -> List[Campaign]:
     """Group findings by destination and keep groups seen from enough hosts."""
     groups: Dict[str, List[Finding]] = {}
     for finding in findings:
@@ -127,7 +131,8 @@ def build_campaigns(findings: List[Finding], min_hosts: int = 2, relax: bool = F
 
     threshold = max(1, int(min_hosts))
     campaigns = [
-        Campaign(key, sorted(group, key=lambda f: f.score, reverse=True)) for key, group in groups.items()
+        Campaign(key, sorted(group, key=lambda f: f.score, reverse=True))
+        for key, group in groups.items()
     ]
     campaigns = [campaign for campaign in campaigns if len(campaign.hosts) >= threshold]
     campaigns.sort(key=lambda campaign: (-campaign.max_score, -len(campaign.hosts), campaign.key))

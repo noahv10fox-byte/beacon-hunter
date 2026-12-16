@@ -48,6 +48,8 @@ def write_prometheus(
     lines += _header("beacon_hunter_top_score")
     lines.append(f"beacon_hunter_top_score {top.score if top else 0.0:.1f}")
     lines += _header("beacon_hunter_mean_interval_seconds")
-    lines.append(f"beacon_hunter_mean_interval_seconds {top.periodicity.mean_interval if top else 0.0:.2f}")
+    lines.append(
+        f"beacon_hunter_mean_interval_seconds {top.periodicity.mean_interval if top else 0.0:.2f}"
+    )
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")

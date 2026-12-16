@@ -789,9 +789,7 @@ def compute_signals(
             )
 
         else:
-            hour_evidence = (
-                f"top hour {top_hour}: {top_count}/{total_ts} events ({hour_ratio:.0%})"
-            )
+            hour_evidence = f"top hour {top_hour}: {top_count}/{total_ts} events ({hour_ratio:.0%})"
 
     ss.signals.append(
         Signal(
@@ -889,9 +887,7 @@ def compute_signals(
                 if cv <= 0.10:
                     fixed_session_score = 55.0
 
-                    fixed_session_evidence = (
-                        f"fixed session duration (cv={cv:.3f}, n={len(spans)})"
-                    )
+                    fixed_session_evidence = f"fixed session duration (cv={cv:.3f}, n={len(spans)})"
 
                 else:
                     fixed_session_evidence = f"session duration cv={cv:.3f}"

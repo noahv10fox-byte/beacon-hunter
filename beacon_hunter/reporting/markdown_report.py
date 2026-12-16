@@ -28,7 +28,9 @@ def _md(value) -> str:
 
 def write_markdown(findings: List[Finding], path: str, min_score: int = 0) -> None:
     """Write findings to a Markdown report."""
-    filtered = sorted([f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True)
+    filtered = sorted(
+        [f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True
+    )
 
     lines = [
         "# Beacon Hunter Report",
@@ -56,11 +58,15 @@ def write_markdown(findings: List[Finding], path: str, min_score: int = 0) -> No
             fired = [s for s in f.signals.signals if s.score > 0]
             if not fired:
                 continue
-            lines.append(f"### {_md(f.finding_id)}: `{_md(f.src_ip)}` → `{_md(f.dst)}:{f.dst_port or '*'}`")
+            lines.append(
+                f"### {_md(f.finding_id)}: `{_md(f.src_ip)}` → `{_md(f.dst)}:{f.dst_port or '*'}`"
+            )
             lines.append("")
             techniques = techniques_for(f)
             if techniques:
-                lines.append("ATT&CK: " + ", ".join(f"`{t['id']}` {_md(t['name'])}" for t in techniques))
+                lines.append(
+                    "ATT&CK: " + ", ".join(f"`{t['id']}` {_md(t['name'])}" for t in techniques)
+                )
                 lines.append("")
             for s in fired:
                 lines.append(f"- **{_md(s.name)}** ({s.score:.0f}×{s.weight}): {_md(s.evidence)}")

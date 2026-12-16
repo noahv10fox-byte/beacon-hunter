@@ -131,11 +131,17 @@ def analyze_dns_events(events: List[Event], config: Config) -> List[DnsFinding]:
                 )
                 score += 25
             if len(evs) >= config.min_samples * 2:
-                signals.append({"name": "high_query_volume", "score": 10, "evidence": f"{len(evs)} queries"})
+                signals.append(
+                    {"name": "high_query_volume", "score": 10, "evidence": f"{len(evs)} queries"}
+                )
                 score += 10
             if config.is_ioc(base):
                 signals.append(
-                    {"name": "ioc_match", "score": 30, "evidence": f"{base} matches internal IOC list"}
+                    {
+                        "name": "ioc_match",
+                        "score": 30,
+                        "evidence": f"{base} matches internal IOC list",
+                    }
                 )
                 score += 30
 

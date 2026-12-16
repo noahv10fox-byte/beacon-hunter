@@ -208,7 +208,11 @@ def analyze_periodicity(
             if best_cv is None or cv < best_cv:
                 best_cv = cv
                 best_session = sess
-        if best_session is not None and best_cv is not None and (result.cv is None or best_cv < result.cv):
+        if (
+            best_session is not None
+            and best_cv is not None
+            and (result.cv is None or best_cv < result.cv)
+        ):
             chosen_events = best_session
 
     ts_sorted = sorted(e.ts_epoch for e in chosen_events)

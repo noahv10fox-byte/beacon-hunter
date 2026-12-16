@@ -17,7 +17,9 @@ from beacon_hunter.reporting.console import print_findings
 from beacon_hunter.reporting.html_report import write_html
 
 
-@pytest.mark.parametrize("bad", ["nan", "inf", "-inf", "NaN", float("nan"), float("inf"), 1e20, -1e20])
+@pytest.mark.parametrize(
+    "bad", ["nan", "inf", "-inf", "NaN", float("nan"), float("inf"), 1e20, -1e20]
+)
 def test_parse_ts_never_crashes_on_non_finite_or_out_of_range(bad):
     # Must return None, never raise OverflowError/OSError/ValueError
     assert parse_ts(bad) is None
@@ -72,7 +74,9 @@ def test_json_ingest_float_string_numbers(tmp_path):
 
 
 def test_group_key_with_proto_none():
-    e = Event(ts=datetime(2026, 1, 1, tzinfo=timezone.utc), src_ip="1.1.1.1", dst="x.com", proto=None)
+    e = Event(
+        ts=datetime(2026, 1, 1, tzinfo=timezone.utc), src_ip="1.1.1.1", dst="x.com", proto=None
+    )
     assert e.group_key == "1.1.1.1|x.com|0|tcp"
 
 

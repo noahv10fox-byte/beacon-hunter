@@ -4,9 +4,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
-
-import pytest
 
 
 def _make_csv(path):
@@ -33,7 +30,9 @@ def test_analyze_table(tmp_path):
     )
     # Should find beacon and exit 1 (min_score default 70, beacon likely >= 70)
     assert (
-        "Beacon Hunter" in result.stdout or "findings" in result.stdout.lower() or result.returncode in (0, 1)
+        "Beacon Hunter" in result.stdout
+        or "findings" in result.stdout.lower()
+        or result.returncode in (0, 1)
     )
 
 

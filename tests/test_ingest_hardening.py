@@ -53,7 +53,10 @@ def test_crlf_zeek_log_has_no_stray_carriage_returns(tmp_path):
 def test_corrupt_gzip_returns_partial_without_raising(tmp_path):
     csv_path = tmp_path / "events.csv"
     csv_path.write_text(
-        "\n".join([HEADER] + [f"2026-01-01T00:0{i}:00Z,10.0.0.1,a.example,443,tcp,1,2,ua" for i in range(9)])
+        "\n".join(
+            [HEADER]
+            + [f"2026-01-01T00:0{i}:00Z,10.0.0.1,a.example,443,tcp,1,2,ua" for i in range(9)]
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -78,7 +81,9 @@ def test_jsonl_skips_bad_lines_and_keeps_good_ones(tmp_path):
     path.write_text(
         json.dumps({"timestamp": "2026-01-01T00:00:00Z", "src_ip": "10.0.0.1", "dst": "a.example"})
         + "\n{not json}\n\n"
-        + json.dumps({"timestamp": "2026-01-01T00:01:00Z", "src_ip": "10.0.0.1", "dst": "a.example"})
+        + json.dumps(
+            {"timestamp": "2026-01-01T00:01:00Z", "src_ip": "10.0.0.1", "dst": "a.example"}
+        )
         + "\n",
         encoding="utf-8",
     )

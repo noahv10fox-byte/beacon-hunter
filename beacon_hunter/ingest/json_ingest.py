@@ -110,7 +110,14 @@ def parse_jsonl(path: str) -> List[Event]:
                 if isinstance(obj, dict):
                     try:
                         events.append(_event_from_obj(obj))
-                    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                    except (
+                        ValueError,
+                        TypeError,
+                        KeyError,
+                        AttributeError,
+                        RecursionError,
+                        MemoryError,
+                    ):
                         continue
     except (OSError, EOFError, UnicodeError):
         # Truncated/corrupt file: keep the events parsed so far.
@@ -149,7 +156,14 @@ def parse_json(path: str) -> List[Event]:
                 if isinstance(obj, dict):
                     try:
                         events.append(_event_from_obj(obj))
-                    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                    except (
+                        ValueError,
+                        TypeError,
+                        KeyError,
+                        AttributeError,
+                        RecursionError,
+                        MemoryError,
+                    ):
                         continue
             return events
         if isinstance(data, dict):
@@ -158,7 +172,14 @@ def parse_json(path: str) -> List[Event]:
                     if isinstance(obj, dict):
                         try:
                             events.append(_event_from_obj(obj))
-                        except (ValueError, TypeError, KeyError, AttributeError, RecursionError, MemoryError):
+                        except (
+                            ValueError,
+                            TypeError,
+                            KeyError,
+                            AttributeError,
+                            RecursionError,
+                            MemoryError,
+                        ):
                             continue
                 return events
             try:

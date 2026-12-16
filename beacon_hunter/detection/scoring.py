@@ -113,7 +113,7 @@ class Finding:
         }
 
     @classmethod
-    def from_dict(cls, d: Dict) -> "Finding":
+    def from_dict(cls, d: Dict) -> Finding:
         """Reconstruct a Finding from its serialized form (used by `report`)."""
         p = d.get("periodicity")
         if not isinstance(p, dict):
@@ -125,7 +125,9 @@ class Finding:
             min_interval=_safe_float(p.get("min_interval", 0.0)),
             max_interval=_safe_float(p.get("max_interval", 0.0)),
             interval_grid=(
-                _safe_float(p["interval_grid"]) if p.get("interval_grid") not in (None, "", False) else None
+                _safe_float(p["interval_grid"])
+                if p.get("interval_grid") not in (None, "", False)
+                else None
             ),
             cv=_safe_float(p.get("cv", 1.0), 1.0) or 1.0,
             dominant_period=(
@@ -226,13 +228,9 @@ def score_finding(
     # Confidence
     has_ioc = config.is_ioc(dst)
     has_periodic = periodicity.is_any_periodic
-    if has_ioc and has_periodic:
+    if has_ioc and has_periodic or score >= 85 and has_periodic:
         confidence = "high"
-    elif score >= 85 and has_periodic:
-        confidence = "high"
-    elif score >= 70 and (has_periodic or has_ioc):
-        confidence = "medium"
-    elif score >= 70:
+    elif score >= 70 and (has_periodic or has_ioc) or score >= 70:
         confidence = "medium"
     else:
         confidence = "low"

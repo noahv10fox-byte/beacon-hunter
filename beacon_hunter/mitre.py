@@ -10,7 +10,8 @@ The mapping only annotates findings; it never changes scores.
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, List
+from collections.abc import Iterable
+from typing import Dict, List
 
 ATTACK_URL = "https://attack.mitre.org/techniques/{}/"
 

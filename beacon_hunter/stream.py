@@ -52,9 +52,7 @@ class LineTailer:
 
         # Detect rotation/replacement/truncation.
         rotated = False
-        if self._identity is not None and identity != self._identity:
-            rotated = True
-        elif size < self.offset:
+        if self._identity is not None and identity != self._identity or size < self.offset:
             rotated = True
         elif self.offset > 0:
             # Same inode and size big enough: verify the file still begins with
@@ -64,7 +62,10 @@ class LineTailer:
                     current_prefix = fh.read(min(self._prefix_len, size))
             except OSError:
                 current_prefix = b""
-            if self._prefix and current_prefix[: len(self._prefix)] != self._prefix[: len(current_prefix)]:
+            if (
+                self._prefix
+                and current_prefix[: len(self._prefix)] != self._prefix[: len(current_prefix)]
+            ):
                 rotated = True
 
         if rotated:

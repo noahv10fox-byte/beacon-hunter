@@ -79,7 +79,12 @@ def test_random_traffic_stays_low_and_low_confidence():
 def test_applicable_flag_survives_roundtrip():
     f = _detect(
         [
-            Event(ts=BASE + timedelta(seconds=60 * i), src_ip="10.0.0.5", dst="d.example", dst_port=443)
+            Event(
+                ts=BASE + timedelta(seconds=60 * i),
+                src_ip="10.0.0.5",
+                dst="d.example",
+                dst_port=443,
+            )
             for i in range(10)
         ]
     )
@@ -87,4 +92,6 @@ def test_applicable_flag_survives_roundtrip():
     assert all("applicable" in s for s in d["signals"])
     restored = Finding.from_dict(d)
     assert abs(restored.score - f.score) < 0.05
-    assert [s.applicable for s in restored.signals.signals] == [s.applicable for s in f.signals.signals]
+    assert [s.applicable for s in restored.signals.signals] == [
+        s.applicable for s in f.signals.signals
+    ]

@@ -79,8 +79,8 @@ class Baseline:
             json.dump(data, f, indent=2)
 
     @classmethod
-    def load(cls, path: str) -> "Baseline":
-        with open(path, "r", encoding="utf-8") as f:
+    def load(cls, path: str) -> Baseline:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict):
             raise ValueError("baseline must be a JSON object")

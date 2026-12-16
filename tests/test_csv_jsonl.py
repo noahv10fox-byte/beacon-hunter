@@ -59,13 +59,23 @@ def test_jsonl_streaming_skips_bad_lines(tmp_path):
     p = tmp_path / "e.jsonl"
     lines = [
         json.dumps(
-            {"timestamp": "2026-12-06T10:00:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": 443}
+            {
+                "timestamp": "2026-12-06T10:00:00Z",
+                "src_ip": "1.1.1.1",
+                "dst": "x.com",
+                "dst_port": 443,
+            }
         ),
         "not json",
         json.dumps([1, 2, 3]),  # not an object
         "   ",
         json.dumps(
-            {"timestamp": "2026-12-06T10:01:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": "443.0"}
+            {
+                "timestamp": "2026-12-06T10:01:00Z",
+                "src_ip": "1.1.1.1",
+                "dst": "x.com",
+                "dst_port": "443.0",
+            }
         ),
     ]
     p.write_text("\n".join(lines), encoding="utf-8")
@@ -79,7 +89,12 @@ def test_parse_json_falls_back_to_jsonl(tmp_path):
     p.write_text(
         "\n".join(
             json.dumps(
-                {"timestamp": f"2026-12-06T10:0{i}:00Z", "src_ip": "1.1.1.1", "dst": "x.com", "dst_port": 443}
+                {
+                    "timestamp": f"2026-12-06T10:0{i}:00Z",
+                    "src_ip": "1.1.1.1",
+                    "dst": "x.com",
+                    "dst_port": 443,
+                }
             )
             for i in range(3)
         ),
@@ -93,7 +108,14 @@ def test_fail_on_none_never_fails():
     runner = CliRunner()
     res = runner.invoke(
         main,
-        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "none"],
+        [
+            "analyze",
+            str(ROOT / "examples/sample_telemetry.csv"),
+            "--min-score",
+            "60",
+            "--fail-on",
+            "none",
+        ],
     )
     assert res.exit_code == 0
 
@@ -102,7 +124,14 @@ def test_fail_on_low_fails_on_findings():
     runner = CliRunner()
     res = runner.invoke(
         main,
-        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "low"],
+        [
+            "analyze",
+            str(ROOT / "examples/sample_telemetry.csv"),
+            "--min-score",
+            "60",
+            "--fail-on",
+            "low",
+        ],
     )
     assert res.exit_code == 1
 
@@ -111,6 +140,13 @@ def test_fail_on_high_ignores_medium_confidence():
     runner = CliRunner()
     res = runner.invoke(
         main,
-        ["analyze", str(ROOT / "examples/sample_telemetry.csv"), "--min-score", "60", "--fail-on", "high"],
+        [
+            "analyze",
+            str(ROOT / "examples/sample_telemetry.csv"),
+            "--min-score",
+            "60",
+            "--fail-on",
+            "high",
+        ],
     )
     assert res.exit_code == 0

@@ -67,7 +67,9 @@ def test_ipv6_variants_share_one_group(tmp_path):
     t = datetime(2026, 1, 1, tzinfo=timezone.utc)
     events = [
         Event(ts=t, src_ip="2001:DB8::1", dst="2001:db8:0:0::2", dst_port=443),
-        Event(ts=t + timedelta(seconds=60), src_ip="2001:db8:0:0::1", dst="2001:DB8::2", dst_port=443),
+        Event(
+            ts=t + timedelta(seconds=60), src_ip="2001:db8:0:0::1", dst="2001:DB8::2", dst_port=443
+        ),
     ]
     normalized = normalize_events(events)
     assert {e.src_ip for e in normalized} == {"2001:db8::1"}
@@ -93,7 +95,12 @@ def test_empty_dns_input_exits_3(tmp_path):
     path.write_text("timestamp,src_ip,dst,dst_port\n", encoding="utf-8")
     runner = CliRunner()
     assert runner.invoke(main, ["analyze-dns", str(path), "--format", "csv"]).exit_code == 3
-    assert runner.invoke(main, ["analyze-dns", str(path), "--format", "csv", "--allow-empty"]).exit_code == 0
+    assert (
+        runner.invoke(
+            main, ["analyze-dns", str(path), "--format", "csv", "--allow-empty"]
+        ).exit_code
+        == 0
+    )
 
 
 def _findings(path):
@@ -107,7 +114,8 @@ def test_since_until_filter_events(tmp_path):
     out_all = tmp_path / "all.json"
     out_win = tmp_path / "win.json"
     runner.invoke(
-        main, ["analyze", csv, "-f", "json", "-o", str(out_all), "--min-score", "0", "--fail-on", "none"]
+        main,
+        ["analyze", csv, "-f", "json", "-o", str(out_all), "--min-score", "0", "--fail-on", "none"],
     )
     runner.invoke(
         main,
@@ -138,7 +146,9 @@ def test_dedupe_removes_duplicate_rows(tmp_path):
     path = tmp_path / "dup.csv"
     _csv(path, n=10)
     text = path.read_text(encoding="utf-8")
-    path.write_text(text + "\n".join(text.splitlines()[1:]) + "\n", encoding="utf-8")  # duplicate every row
+    path.write_text(
+        text + "\n".join(text.splitlines()[1:]) + "\n", encoding="utf-8"
+    )  # duplicate every row
     runner = CliRunner()
     out = tmp_path / "d.json"
     runner.invoke(
@@ -177,7 +187,9 @@ def test_config_check_valid_and_unknown_key(tmp_path):
 
 def test_config_check_flags_bad_values(tmp_path):
     path = tmp_path / "bad.yaml"
-    path.write_text("min_samples: 1\njitter_tolerance: 2\nstream_poll_seconds: 0\n", encoding="utf-8")
+    path.write_text(
+        "min_samples: 1\njitter_tolerance: 2\nstream_poll_seconds: 0\n", encoding="utf-8"
+    )
     res = CliRunner().invoke(main, ["config-check", "--config", str(path)])
     assert res.exit_code == 1
     assert "min_samples" in res.output
@@ -213,7 +225,18 @@ def test_sarif_has_stable_fingerprints(tmp_path):
     for target in (a, b):
         runner.invoke(
             main,
-            ["analyze", csv, "-f", "sarif", "-o", str(target), "--min-score", "0", "--fail-on", "none"],
+            [
+                "analyze",
+                csv,
+                "-f",
+                "sarif",
+                "-o",
+                str(target),
+                "--min-score",
+                "0",
+                "--fail-on",
+                "none",
+            ],
         )
     fp_a = json.loads(a.read_text(encoding="utf-8"))["runs"][0]["results"][0]["partialFingerprints"]
     fp_b = json.loads(b.read_text(encoding="utf-8"))["runs"][0]["results"][0]["partialFingerprints"]
@@ -389,7 +412,18 @@ def test_ack_command_writes_usable_ack_file(tmp_path):
     csv = tmp_path / "acksrc.json.csv"
     res = CliRunner().invoke(
         main,
-        ["analyze", str(csv), "-f", "json", "-o", str(hidden), "--ack-file", str(ack), "--fail-on", "none"],
+        [
+            "analyze",
+            str(csv),
+            "-f",
+            "json",
+            "-o",
+            str(hidden),
+            "--ack-file",
+            str(ack),
+            "--fail-on",
+            "none",
+        ],
     )
     assert res.exit_code == 0, res.output
     assert json.loads(hidden.read_text(encoding="utf-8"))["findings"] == []

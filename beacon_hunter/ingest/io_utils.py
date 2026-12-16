@@ -14,4 +14,4 @@ def open_text(path: str, newline: Optional[str] = None) -> TextIO:
     """Open a text file for reading, transparently decompressing `.gz` files."""
     if is_gzip(path):
         return gzip.open(path, "rt", encoding="utf-8", errors="replace", newline=newline)
-    return open(path, "r", encoding="utf-8", errors="replace", newline=newline)
+    return open(path, encoding="utf-8", errors="replace", newline=newline)

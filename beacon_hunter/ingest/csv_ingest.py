@@ -198,7 +198,9 @@ def _clean(value: Any) -> Optional[str]:
     return None if s in ("", "-", "null", "None") else s
 
 
-def event_from_row(row: Dict[str, Any], mapping: Dict[str, Optional[str]], source: str = "csv") -> Event:
+def event_from_row(
+    row: Dict[str, Any], mapping: Dict[str, Optional[str]], source: str = "csv"
+) -> Event:
     """Build an Event from a CSV/row dict using a resolved column mapping."""
     ts = parse_ts(row.get(mapping["ts"]) if mapping["ts"] else None)
     src_ip = (_clean(row.get(mapping["src_ip"])) or "") if mapping["src_ip"] else ""
@@ -206,7 +208,9 @@ def event_from_row(row: Dict[str, Any], mapping: Dict[str, Optional[str]], sourc
     dst_port = to_port(row.get(mapping["dst_port"]) if mapping["dst_port"] else None)
     proto = (_clean(row.get(mapping["proto"])) or "tcp").lower() if mapping["proto"] else "tcp"
     bytes_sent = to_int(row.get(mapping["bytes_sent"]) if mapping["bytes_sent"] else None, 0) or 0
-    bytes_received = to_int(row.get(mapping["bytes_received"]) if mapping["bytes_received"] else None, 0) or 0
+    bytes_received = (
+        to_int(row.get(mapping["bytes_received"]) if mapping["bytes_received"] else None, 0) or 0
+    )
     user_agent = _clean(row.get(mapping["user_agent"])) if mapping["user_agent"] else None
     method = _clean(row.get(mapping["method"])) if mapping["method"] else None
     status_code = to_int(row.get(mapping["status_code"]) if mapping["status_code"] else None)
@@ -282,6 +286,15 @@ def parse_csv(path: str, delimiter: Optional[str] = None) -> List[Event]:
             ):
                 # Truncated or corrupt input (e.g. a cut-off .gz or NUL bytes): keep what parsed.
                 pass
-    except (OSError, EOFError, UnicodeError, csv.Error, ValueError, TypeError, RecursionError, MemoryError):
+    except (
+        OSError,
+        EOFError,
+        UnicodeError,
+        csv.Error,
+        ValueError,
+        TypeError,
+        RecursionError,
+        MemoryError,
+    ):
         return events
     return events

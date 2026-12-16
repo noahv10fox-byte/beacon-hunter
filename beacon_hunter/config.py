@@ -92,7 +92,9 @@ class Config:
     volume_anomaly_ratio: float = 3.0  # ratio vs baseline to flag volume anomaly
 
     # Port context
-    unusual_ports: List[int] = field(default_factory=lambda: [4444, 1337, 8080, 8443, 9001, 9090, 3389, 5900])
+    unusual_ports: List[int] = field(
+        default_factory=lambda: [4444, 1337, 8080, 8443, 9001, 9090, 3389, 5900]
+    )
     common_ports: List[int] = field(
         default_factory=lambda: [80, 443, 53, 22, 25, 587, 993, 995, 123, 389, 636, 445, 139]
     )
@@ -191,7 +193,7 @@ class Config:
             )
 
     @classmethod
-    def from_file(cls, path: str) -> "Config":
+    def from_file(cls, path: str) -> Config:
         if yaml is None:
             raise RuntimeError("PyYAML is required to load config files")
         p = Path(path)
@@ -208,7 +210,7 @@ class Config:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
     @classmethod
-    def load(cls, path: Optional[str] = None) -> "Config":
+    def load(cls, path: Optional[str] = None) -> Config:
         candidates = [path] if path else []
         candidates += ["beacon-hunter.yaml", "beacon_hunter.yaml", ".beacon-hunter.yaml"]
         for c in candidates:
@@ -255,4 +257,6 @@ class Config:
         return self._matches_pattern(dst, self.allowlist)
 
     def is_ioc(self, dst: str) -> bool:
-        return self._matches_pattern(dst, self.ioc_domains) or self._matches_pattern(dst, self.ioc_ips)
+        return self._matches_pattern(dst, self.ioc_domains) or self._matches_pattern(
+            dst, self.ioc_ips
+        )

@@ -13,7 +13,9 @@ from beacon_hunter.detection.scoring import Finding
 
 
 def write_ndjson(findings: List[Finding], path: str, min_score: int = 0) -> None:
-    filtered = sorted([f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True)
+    filtered = sorted(
+        [f for f in findings if f.score >= min_score], key=lambda x: x.score, reverse=True
+    )
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for finding in filtered:
             fh.write(json.dumps(finding.to_dict(), default=str) + "\n")

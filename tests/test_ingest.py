@@ -1,8 +1,6 @@
 """Tests for telemetry ingest."""
 
 import json
-import os
-import tempfile
 
 from beacon_hunter.ingest.base import normalize_events
 from beacon_hunter.ingest.csv_ingest import parse_csv
@@ -54,10 +52,20 @@ def test_jsonl_parse(tmp_path):
     p = tmp_path / "test.jsonl"
     lines = [
         json.dumps(
-            {"timestamp": "2026-12-06T10:00:00Z", "src_ip": "10.0.0.1", "dst": "evil.com", "dst_port": 443}
+            {
+                "timestamp": "2026-12-06T10:00:00Z",
+                "src_ip": "10.0.0.1",
+                "dst": "evil.com",
+                "dst_port": 443,
+            }
         ),
         json.dumps(
-            {"timestamp": "2026-12-06T10:01:00Z", "src_ip": "10.0.0.1", "dst": "evil.com", "dst_port": 443}
+            {
+                "timestamp": "2026-12-06T10:01:00Z",
+                "src_ip": "10.0.0.1",
+                "dst": "evil.com",
+                "dst_port": 443,
+            }
         ),
     ]
     p.write_text("\n".join(lines), encoding="utf-8")

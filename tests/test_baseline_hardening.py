@@ -49,7 +49,12 @@ def test_load_rejects_non_object(tmp_path):
 def test_signals_survive_saved_and_reloaded_baseline(tmp_path):
     start = parse_ts("2026-01-01T00:00:00Z")
     events = [
-        Event(ts=start.replace(minute=0) if False else start, src_ip="10.0.0.1", dst="1.1.1.1", dst_port=443)
+        Event(
+            ts=start.replace(minute=0) if False else start,
+            src_ip="10.0.0.1",
+            dst="1.1.1.1",
+            dst_port=443,
+        )
     ]
     b = build_baseline(events)
     path = tmp_path / "b.json"

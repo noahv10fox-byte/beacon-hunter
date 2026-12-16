@@ -76,13 +76,19 @@ def run_selftest() -> List[Dict]:
 
     # 3. Random noise should not be classified as periodic.
     p, _ = _score(_beacon("bench-noise.example", 15, 120, 110, seed=3), cfg)
-    results.append({"name": "random noise not periodic", "ok": not p.is_periodic, "detail": f"cv={p.cv:.3f}"})
+    results.append(
+        {"name": "random noise not periodic", "ok": not p.is_periodic, "detail": f"cv={p.cv:.3f}"}
+    )
 
     # 4. Allowlist should dampen an otherwise periodic destination.
     cfg_allow = Config(allowlist=["*.example"])
     _, f_allow = _score(_beacon("evil-fixed.example", 20, 60, 0), cfg_allow)
     results.append(
-        {"name": "allowlist dampens score", "ok": f_allow.score < 40, "detail": f"score={f_allow.score:.1f}"}
+        {
+            "name": "allowlist dampens score",
+            "ok": f_allow.score < 40,
+            "detail": f"score={f_allow.score:.1f}",
+        }
     )
 
     # 5. DNS DGA-like beacon should be detected.
@@ -125,7 +131,9 @@ def run_selftest() -> List[Dict]:
                 fh.write("2026-01-01T00:01:00Z,10.0.0.5,ingest.example,443,10,20\n")
             parsed = parse_csv(path)
         ok = len(parsed) == 2 and parsed[0].dst == "ingest.example" and parsed[0].dst_port == 443
-        results.append({"name": "CSV ingest round-trip", "ok": ok, "detail": f"events={len(parsed)}"})
+        results.append(
+            {"name": "CSV ingest round-trip", "ok": ok, "detail": f"events={len(parsed)}"}
+        )
     except Exception as exc:  # pragma: no cover - defensive
         results.append({"name": "CSV ingest round-trip", "ok": False, "detail": f"error: {exc}"})
 

@@ -1,12 +1,11 @@
 """Shared test fixtures."""
 
-import json
 import os
 import tempfile
 
 import pytest
 
-from beacon_hunter.ingest.base import Event, parse_ts
+from beacon_hunter.ingest.base import Event
 
 
 @pytest.fixture

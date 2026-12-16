@@ -31,7 +31,9 @@ def _periodicity() -> PeriodicityResult:
 
 def _finding(port: int = 443, signals=None) -> Finding:
     now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    ss = SignalSet(signals if signals is not None else [Signal("periodicity", 95.0, 0.3, "CV=0.02")])
+    ss = SignalSet(
+        signals if signals is not None else [Signal("periodicity", 95.0, 0.3, "CV=0.02")]
+    )
     return Finding(
         finding_id="BH-0001",
         src_ip="10.0.0.5",
@@ -53,7 +55,9 @@ def _finding(port: int = 443, signals=None) -> Finding:
 def test_web_port_selects_web_subtechnique():
     assert [t["id"] for t in techniques_for(_finding(443))] == ["T1071.001"]
     assert [t["id"] for t in techniques_for(_finding(53))] == ["T1071"]
-    assert techniques_for(_finding(443))[0]["url"].startswith("https://attack.mitre.org/techniques/")
+    assert techniques_for(_finding(443))[0]["url"].startswith(
+        "https://attack.mitre.org/techniques/"
+    )
 
 
 def test_unusual_port_and_volume_add_techniques():

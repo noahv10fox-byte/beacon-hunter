@@ -16,7 +16,8 @@ def _write(path: Path, content: str) -> Path:
 def test_allowlist_missing_file_exits_2(tmp_path):
     runner = CliRunner()
     res = runner.invoke(
-        main, ["analyze", "examples/sample_telemetry.csv", "--allowlist", str(tmp_path / "nope.yml")]
+        main,
+        ["analyze", "examples/sample_telemetry.csv", "--allowlist", str(tmp_path / "nope.yml")],
     )
     assert res.exit_code == 2
 
@@ -103,7 +104,8 @@ def test_baseline_from_findings_creates_file(tmp_path):
 
 def test_baseline_json_allowlist_top_level_mapping(tmp_path):
     allow = _write(
-        tmp_path / "allow.json", json.dumps({"evil-c2.example.com": {"port": 443, "note": "mapped"}})
+        tmp_path / "allow.json",
+        json.dumps({"evil-c2.example.com": {"port": 443, "note": "mapped"}}),
     )
     out = tmp_path / "out.json"
     runner = CliRunner()
@@ -151,13 +153,29 @@ def test_baseline_warns_known_and_new(tmp_path):
     runner.invoke(main, ["baseline", "--input", str(findings), "--output", str(baseline)])
     # same data: all known
     res = runner.invoke(
-        main, ["analyze", "examples/sample_telemetry.csv", "--baseline", str(baseline), "--fail-on", "none"]
+        main,
+        [
+            "analyze",
+            "examples/sample_telemetry.csv",
+            "--baseline",
+            str(baseline),
+            "--fail-on",
+            "none",
+        ],
     )
     assert "All destinations are already in the baseline." in res.output
     # metrics output
     metrics = tmp_path / "metrics.txt"
     res2 = runner.invoke(
-        main, ["analyze", "examples/sample_telemetry.csv", "--metrics-out", str(metrics), "--fail-on", "none"]
+        main,
+        [
+            "analyze",
+            "examples/sample_telemetry.csv",
+            "--metrics-out",
+            str(metrics),
+            "--fail-on",
+            "none",
+        ],
     )
     assert res2.exit_code == 0
     assert metrics.exists()
@@ -184,7 +202,8 @@ def test_baseline_warns_new_destination(tmp_path):
     baseline = tmp_path / "baseline.yml"
     runner.invoke(main, ["baseline", "--input", str(findings), "--output", str(baseline)])
     res = runner.invoke(
-        main, ["analyze", "examples/sample_jitter.csv", "--baseline", str(baseline), "--fail-on", "none"]
+        main,
+        ["analyze", "examples/sample_jitter.csv", "--baseline", str(baseline), "--fail-on", "none"],
     )
     assert "New destination not in baseline:" in res.output
 
@@ -309,7 +328,10 @@ def test_selftest_and_campaigns(tmp_path):
         ],
     )
     res2 = runner.invoke(
-        main, ["campaigns", str(findings), "--fail-on", "none"] if False else ["campaigns", str(findings)]
+        main,
+        ["campaigns", str(findings), "--fail-on", "none"]
+        if False
+        else ["campaigns", str(findings)],
     )
     assert res2.exit_code == 0, res2.output
 
