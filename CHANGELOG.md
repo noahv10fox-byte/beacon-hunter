@@ -1,3 +1,13 @@
+[0.16.0] - 2026-12-16
+
+### Added
+- New detection signal `fixed_session_duration`: flags beacons that reconnect
+  in sessions of nearly identical duration.
+- Tests for the new signal in `tests/test_fixed_session_duration.py`.
+
+### Changed
+- Bumped version to 0.16.0.
+
 [0.15.0] - 2026-12-16
 
 ### Added

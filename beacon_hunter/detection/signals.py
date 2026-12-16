@@ -9,7 +9,7 @@ from datetime import datetime
 
 from beacon_hunter.baseline.baseline import Baseline
 from beacon_hunter.config import Config
-from beacon_hunter.detection.periodicity import PeriodicityResult
+from beacon_hunter.detection.periodicity import PeriodicityResult, segment_sessions
 from beacon_hunter.ingest.base import Event
 from beacon_hunter.safe import clean
 
@@ -853,6 +853,59 @@ def compute_signals(
             weight=0.05,
             evidence=low_jitter_evidence,
             applicable=low_jitter_applicable,
+        )
+    )
+
+    # 17. Fixed session duration: beacons that reconnect in sessions of nearly
+    # identical length (in time) are machine-scheduled rather than human-driven.
+
+    fixed_session_applicable = False
+
+    fixed_session_score = 0.0
+
+    fixed_session_evidence = "insufficient sessions"
+
+    sessions = segment_sessions([e for e in events if e.ts is not None])
+
+    if len(sessions) >= 2:
+        spans: list[float] = []
+
+        for sess in sessions:
+            ts_list = [e.ts for e in sess if e.ts is not None]
+
+            if len(ts_list) >= 2:
+                spans.append((max(ts_list) - min(ts_list)).total_seconds())
+
+        if len(spans) >= 2:
+            fixed_session_applicable = True
+
+            mean_span = sum(spans) / len(spans)
+
+            if mean_span > 0:
+                variance = sum((x - mean_span) ** 2 for x in spans) / len(spans)
+
+                cv = math.sqrt(variance) / mean_span
+
+                if cv <= 0.10:
+                    fixed_session_score = 55.0
+
+                    fixed_session_evidence = (
+                        f"fixed session duration (cv={cv:.3f}, n={len(spans)})"
+                    )
+
+                else:
+                    fixed_session_evidence = f"session duration cv={cv:.3f}"
+
+            else:
+                fixed_session_evidence = "zero-duration sessions"
+
+    ss.signals.append(
+        Signal(
+            name="fixed_session_duration",
+            score=fixed_session_score,
+            weight=0.05,
+            evidence=fixed_session_evidence,
+            applicable=fixed_session_applicable,
         )
     )
 

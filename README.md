@@ -42,6 +42,7 @@ beacon-hunter report results.json --format html
 - `hour_concentration`: activity concentrated in a single hour of the day.
 - `protocol_anomaly`: beaconing over a non-standard transport protocol.
 - `low_jitter`: beaconing with near-zero interval variation.
+- `fixed_session_duration`: beaconing in sessions of nearly identical duration.
 - `volume`: consistent byte counts per beacon.
 
 ## Configuration
