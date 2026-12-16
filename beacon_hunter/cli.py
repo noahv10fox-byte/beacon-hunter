@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import json
@@ -11,7 +12,7 @@ import sys
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import click
 import yaml  # type: ignore
@@ -28,7 +29,13 @@ from beacon_hunter.detection.periodicity import analyze_periodicity
 from beacon_hunter.detection.scoring import Finding, score_finding
 from beacon_hunter.detection.signals import compute_signals
 from beacon_hunter.ingest.base import Event, normalize_events, parse_ts
-from beacon_hunter.ingest.csv_ingest import COLUMN_ALIASES, _find_col, event_from_row, parse_csv, to_port
+from beacon_hunter.ingest.csv_ingest import (
+    COLUMN_ALIASES,
+    _find_col,
+    event_from_row,
+    parse_csv,
+    to_port,
+)
 from beacon_hunter.ingest.json_ingest import parse_json
 from beacon_hunter.ingest.zeek_ingest import parse_zeek, parse_zeek_dns
 from beacon_hunter.mitre import techniques_for
@@ -43,7 +50,12 @@ from beacon_hunter.reporting.ndjson_report import write_ndjson
 from beacon_hunter.reporting.sarif import write_sarif
 from beacon_hunter.safe import clean
 from beacon_hunter.stream import LineTailer
-from beacon_hunter.suppress import finding_fingerprint, fingerprint_of, is_suppressed, load_suppressions
+from beacon_hunter.suppress import (
+    finding_fingerprint,
+    fingerprint_of,
+    is_suppressed,
+    load_suppressions,
+)
 
 
 def _force_utf8_console() -> None:
@@ -63,11 +75,11 @@ def _force_utf8_console() -> None:
 console = Console()
 
 _BANNER = (
-    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588   \u2588\u2588\u2588  \n"
-    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588  \u2588  \u2588     \u2588     \u2588  \u2588  \u2588  \u2588   \u2588   \n"
-    "\u2588       \u2588   \u2588\u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588    \u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588\u2588   \u2588   \n"
-    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588 \u2588   \u2588        \u2588  \u2588     \u2588  \u2588   \u2588   \n"
-    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588  \u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588   \u2588     \u2588  \u2588  \u2588\u2588\u2588  \n"
+    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588\u2588   \u2588\u2588   \u2588\u2588\u2588  \n"  # noqa: E501
+    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588  \u2588  \u2588     \u2588     \u2588  \u2588  \u2588  \u2588   \u2588   \n"  # noqa: E501
+    "\u2588       \u2588   \u2588\u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588    \u2588\u2588   \u2588\u2588\u2588   \u2588\u2588\u2588\u2588   \u2588   \n"  # noqa: E501
+    "\u2588       \u2588   \u2588  \u2588  \u2588     \u2588 \u2588   \u2588        \u2588  \u2588     \u2588  \u2588   \u2588   \n"  # noqa: E501
+    " \u2588\u2588\u2588   \u2588\u2588\u2588  \u2588\u2588\u2588   \u2588\u2588\u2588\u2588  \u2588  \u2588  \u2588\u2588\u2588\u2588  \u2588\u2588\u2588   \u2588     \u2588  \u2588  \u2588\u2588\u2588  \n"  # noqa: E501
     "\n"
     "dev by 15yrs old student.\n"
 )
@@ -100,7 +112,7 @@ def _load_ioc_file(path):
     """Load IOCs from a text file: one per line, '#' comments and blanks ignored."""
     out = []
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 line = line.split("#", 1)[0].strip()
                 if line:
@@ -210,7 +222,9 @@ def _load_allowlist(path: str) -> list:
         elif "destinations" in data:
             raw = data.get("destinations")
         else:
-            raw = [{"host": k, **(v if isinstance(v, dict) else {"note": v})} for k, v in data.items()]
+            raw = [
+                {"host": k, **(v if isinstance(v, dict) else {"note": v})} for k, v in data.items()
+            ]
     elif isinstance(data, list):
         raw = data
     else:
@@ -241,9 +255,7 @@ def _allowlist_matches(entry: dict, finding: Finding) -> bool:
         matched = dst == host
     if not matched:
         return False
-    if entry.get("port") is not None and entry["port"] != finding.dst_port:
-        return False
-    return True
+    return not (entry.get("port") is not None and entry["port"] != finding.dst_port)
 
 
 def _load_findings_baseline(path: str) -> set:
@@ -287,7 +299,7 @@ def _infer_format(path: str) -> str:
     return "csv"
 
 
-def _parse_bound(value: Optional[str], label: str):
+def _parse_bound(value: str | None, label: str):
     """Parse a --since/--until bound, failing with a clean CLI error."""
     if value is None:
         return None
@@ -297,10 +309,10 @@ def _parse_bound(value: Optional[str], label: str):
     return dt
 
 
-def _dedupe_events(events: List[Event]) -> List[Event]:
+def _dedupe_events(events: list[Event]) -> list[Event]:
     """Drop exact duplicate telemetry rows (common with overlapping log files)."""
     seen = set()
-    unique: List[Event] = []
+    unique: list[Event] = []
     for e in events:
         key = (e.ts_epoch, e.src_ip, e.dst, e.dst_port, e.proto)
         if key in seen:
@@ -318,7 +330,7 @@ def _load_ack(path):
         raise click.ClickException(str(exc)) from exc
 
 
-def _filter_suppressed(findings: List[Finding], ack_file: Optional[str]):
+def _filter_suppressed(findings: list[Finding], ack_file: str | None):
     """Drop acknowledged findings and return (kept, suppressed_count)."""
     if not ack_file:
         return findings, 0
@@ -327,7 +339,7 @@ def _filter_suppressed(findings: List[Finding], ack_file: Optional[str]):
     return kept, len(findings) - len(kept)
 
 
-def _load_events(path: str, fmt: str, dns: bool = False) -> List[Event]:
+def _load_events(path: str, fmt: str, dns: bool = False) -> list[Event]:
     if fmt == "auto":
         fmt = _infer_format(path)
     if fmt == "csv":
@@ -339,12 +351,12 @@ def _load_events(path: str, fmt: str, dns: bool = False) -> List[Event]:
     raise click.BadParameter(f"Unknown format: {fmt}")
 
 
-def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
+def _parse_events_from_lines(lines: list[str], fmt: str) -> list[Event]:
     """Parse a chunk of lines for streaming mode (CSV with header, JSONL, or Zeek)."""
     if not lines:
         return []
     if fmt == "json":
-        events: List[Event] = []
+        events: list[Event] = []
         for line in lines:
             line = line.strip()
             if not line:
@@ -382,7 +394,7 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
                     sep = "\t"
                 break
         events = []
-        fields: List[str] = []
+        fields: list[str] = []
         for line in lines:
             line = line.rstrip("\r\n")
             if line.startswith("#separator"):
@@ -418,12 +430,14 @@ def _parse_events_from_lines(lines: List[str], fmt: str) -> List[Event]:
     return []
 
 
-def _analyze_groups(events: List[Event], config: Config, baseline: Optional[Baseline]) -> List[Finding]:
-    groups: Dict[str, List[Event]] = {}
+def _analyze_groups(
+    events: list[Event], config: Config, baseline: Baseline | None
+) -> list[Finding]:
+    groups: dict[str, list[Event]] = {}
     for e in events:
         groups.setdefault(e.group_key, []).append(e)
 
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     counter = 0
     for group_events in groups.values():
         if len(group_events) < config.min_samples:
@@ -443,12 +457,12 @@ def _analyze_groups(events: List[Event], config: Config, baseline: Optional[Base
 
 
 def _write_report(
-    findings: List[Finding],
+    findings: list[Finding],
     fmt: str,
-    output: Optional[str],
+    output: str | None,
     min_score: int,
-    limit: Optional[int] = None,
-    suppressed: Optional[List] = None,
+    limit: int | None = None,
+    suppressed: list | None = None,
 ) -> None:
     if fmt == "json":
         out_path = output or "findings.json"
@@ -486,10 +500,8 @@ def main():
     for _stream in (sys.stderr,):
         _rec = getattr(_stream, "reconfigure", None)
         if _rec is not None:
-            try:
+            with contextlib.suppress(OSError, ValueError):
                 _rec(encoding="utf-8")
-            except (OSError, ValueError):
-                pass
     if getattr(sys.stderr, "isatty", lambda: False)():
         click.echo(_BANNER, err=True)
 
@@ -500,7 +512,7 @@ def main():
     "--format",
     "fmt",
     type=click.Choice(["auto", "csv", "json", "zeek"]),
-    default="csv",
+    default="auto",
     help="Input format (auto = infer from extension)",
 )
 @click.option(
@@ -511,7 +523,11 @@ def main():
     help="Baseline JSON file",
 )
 @click.option(
-    "--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Config file"
+    "--config",
+    "config_path",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help="Config file",
 )
 @click.option("--min-score", type=int, default=None, help="Exit non-zero if any finding >= this score")
 @click.option("--jitter-tolerance", type=float, default=None, help="Jitter tolerance (0.2 = +/-20%%)")
@@ -526,7 +542,10 @@ def main():
     help="Load IOCs from file(s), one per line",
 )
 @click.option(
-    "--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)"
+    "--allow",
+    "allow_list",
+    multiple=True,
+    help="Add allowlisted destination/domain/CIDR (repeatable)",
 )
 @click.option(
     "--allowlist",
@@ -541,7 +560,9 @@ def main():
     type=click.Choice(["table", "json", "ndjson", "sarif", "html", "markdown", "csv"]),
     default="table",
 )
-@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
+@click.option(
+    "-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path"
+)
 @click.option(
     "--fail-on",
     type=click.Choice(["none", "low", "medium", "high"]),
@@ -661,7 +682,9 @@ def analyze(
                 compiled.append(re.compile(pattern))
             except re.error as exc:
                 raise click.BadParameter(f"invalid --exclude regex {pattern!r}: {exc}") from exc
-        findings = [f for f in findings if not any(p.search(f.dst) or p.search(f.src_ip) for p in compiled)]
+        findings = [
+            f for f in findings if not any(p.search(f.dst) or p.search(f.src_ip) for p in compiled)
+        ]
     allowlist_suppressed = []
     if allowlist_entries:
         kept = []
@@ -682,10 +705,14 @@ def analyze(
     if ack_suppressed_count:
         console.print(f"[dim]{ack_suppressed_count} finding(s) hidden by ack file[/dim]")
     if findings_baseline_fps is not None:
-        new_findings = [f for f in findings if fingerprint_of(f).lower() not in findings_baseline_fps]
+        new_findings = [
+            f for f in findings if fingerprint_of(f).lower() not in findings_baseline_fps
+        ]
         if new_findings:
             for f in new_findings:
-                console.print(f"[yellow]New destination not in baseline: {f.dst} ({f.src_ip})[/yellow]")
+                console.print(
+                    f"[yellow]New destination not in baseline: {f.dst} ({f.src_ip})[/yellow]"
+                )
         else:
             console.print("[green]All destinations are already in the baseline.[/green]")
     rank = {"none": 0, "low": 1, "medium": 2, "high": 3}.get(fail_on, 1)
@@ -695,19 +722,24 @@ def analyze(
         actionable = [
             f
             for f in findings
-            if f.score >= config.min_score and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
+            if f.score >= config.min_score
+            and {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
         ]
 
-    _write_report(findings, output_format, output, config.min_score, top, suppressed=allowlist_suppressed)
+    _write_report(
+        findings, output_format, output, config.min_score, top, suppressed=allowlist_suppressed
+    )
 
     total_suppressed = len(allowlist_suppressed) + ack_suppressed_count
     if metrics_out:
-        write_prometheus(findings, metrics_out, min_score=config.min_score, suppressed=total_suppressed)
+        write_prometheus(
+            findings, metrics_out, min_score=config.min_score, suppressed=total_suppressed
+        )
         console.print(f"[green]Metrics written to {metrics_out}[/green]")
 
     if actionable:
         console.print(
-            f"\n[red][!] {len(actionable)} finding(s) at or above threshold {config.min_score}[/red]"
+            f"\n[red][!] {len(actionable)} finding(s) at or above threshold {config.min_score}[/red]"  # noqa: E501
         )
         sys.exit(1)
     sys.exit(0)
@@ -718,7 +750,10 @@ def analyze(
 @click.option("--format", "fmt", type=click.Choice(["auto", "csv", "json", "zeek"]), default="csv")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
 @click.option(
-    "--min-score", type=int, default=None, help="Minimum score to report (default: config min_score)"
+    "--min-score",
+    type=int,
+    default=None,
+    help="Minimum score to report (default: config min_score)",
 )
 @click.option(
     "--fail-on",
@@ -728,7 +763,10 @@ def analyze(
 )
 @click.option("--top", type=int, default=None, help="Show only the top N findings in table output")
 @click.option(
-    "--allow", "allow_list", multiple=True, help="Add allowlisted destination/domain/CIDR (repeatable)"
+    "--allow",
+    "allow_list",
+    multiple=True,
+    help="Add allowlisted destination/domain/CIDR (repeatable)",
 )
 @click.option("--allow-empty", is_flag=True, help="Exit 0 instead of 3 when no events are parsed")
 @click.option(
@@ -738,7 +776,9 @@ def analyze(
     help="JSON list of acknowledged fingerprints to hide",
 )
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None)
-def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, ack_file, output):
+def analyze_dns(
+    paths, fmt, config_path, min_score, fail_on, top, allow_list, allow_empty, ack_file, output
+):
     """Analyze DNS telemetry for beaconing/DGA-like patterns."""
     config = _load_config(config_path)
     if allow_list:
@@ -798,7 +838,9 @@ def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, al
     actionable = (
         []
         if rank == 0
-        else [f for f in filtered if {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank]
+        else [
+            f for f in filtered if {"low": 1, "medium": 2, "high": 3}.get(f.confidence, 1) >= rank
+        ]
     )
     sys.exit(1 if actionable else 0)
 
@@ -807,7 +849,9 @@ def analyze_dns(paths, fmt, config_path, min_score, fail_on, top, allow_list, al
 @click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--format", "fmt", type=click.Choice(["csv", "json", "zeek"]), default="json")
 @click.option("--config", "config_path", type=click.Path(exists=True, dir_okay=False), default=None)
-@click.option("--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None)
+@click.option(
+    "--baseline", "baseline_path", type=click.Path(exists=True, dir_okay=False), default=None
+)
 @click.option("--min-score", type=int, default=None)
 @click.option(
     "--poll",
@@ -835,9 +879,9 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
         f"poll={config.stream_poll_seconds}s). Ctrl+C to stop.[/cyan]"
     )
     tailer = LineTailer(path)
-    buffer: List[Event] = []
-    header_line: Optional[str] = None
-    zeek_header: Dict[str, str] = {}
+    buffer: list[Event] = []
+    header_line: str | None = None
+    zeek_header: dict[str, str] = {}
     alerted: set = set()
 
     try:
@@ -859,11 +903,15 @@ def analyze_stream(path, fmt, config_path, baseline_path, min_score, poll, windo
                             data_lines = []
                     else:
                         data_lines = [
-                            ln for ln in new_lines if ln.strip() and ln.strip() != header_line.strip()
+                            ln
+                            for ln in new_lines
+                            if ln.strip() and ln.strip() != header_line.strip()
                         ]
                     if header_line and data_lines:
                         buffer.extend(
-                            normalize_events(_parse_events_from_lines([header_line] + data_lines, "csv"))
+                            normalize_events(
+                                _parse_events_from_lines([header_line] + data_lines, "csv")
+                            )
                         )
                 elif fmt == "json":
                     buffer.extend(normalize_events(_parse_events_from_lines(new_lines, "json")))
@@ -1037,7 +1085,9 @@ def baseline(paths, fmt, input_path, output, window_days):
         sys.exit(3)
     b = build_baseline(events, window_days=window_days)
     b.save(output)
-    console.print(f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]")
+    console.print(
+        f"[green]Baseline saved to {output} ({len(b.known_destinations)} destinations)[/green]"
+    )
 
 
 @main.command("selftest")
@@ -1062,7 +1112,7 @@ def selftest():
     sys.exit(0)
 
 
-def _read_findings_file(input_path: str) -> List[Finding]:
+def _read_findings_file(input_path: str) -> list[Finding]:
     """Load a saved findings JSON with size and shape validation."""
     max_bytes = 256 * 1024 * 1024
     try:
@@ -1094,10 +1144,13 @@ def _read_findings_file(input_path: str) -> List[Finding]:
 @click.option(
     "-f",
     "--output-format",
+    "--format",
     type=click.Choice(["table", "json", "ndjson", "sarif", "html", "markdown", "csv"]),
     default="html",
 )
-@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
+@click.option(
+    "-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path"
+)
 @click.option("--min-score", type=int, default=0)
 def report_cmd(input, output_format, output, min_score):
     """Re-render a saved findings JSON into another format (no re-detection)."""
@@ -1122,10 +1175,18 @@ def report_cmd(input, output_format, output, min_score):
 @click.argument("input", type=click.Path(exists=True, dir_okay=False))
 @click.option("--id", "finding_ids", multiple=True, help="Finding id to acknowledge (repeatable)")
 @click.option(
-    "--min-score", type=int, default=0, show_default=True, help="Only acknowledge at/above this score"
+    "--min-score",
+    type=int,
+    default=0,
+    show_default=True,
+    help="Only acknowledge at/above this score",
 )
-@click.option("--reason", default="triaged", show_default=True, help="Reason recorded with each fingerprint")
-@click.option("-o", "--output", type=click.Path(dir_okay=False), default="ack.json", show_default=True)
+@click.option(
+    "--reason", default="triaged", show_default=True, help="Reason recorded with each fingerprint"
+)
+@click.option(
+    "-o", "--output", type=click.Path(dir_okay=False), default="ack.json", show_default=True
+)
 def ack_cmd(input, finding_ids, min_score, reason, output):
     """Add findings to an ack file so later runs hide them (fingerprint based)."""
     findings = _read_findings_file(input)
@@ -1139,7 +1200,7 @@ def ack_cmd(input, finding_ids, min_score, reason, output):
         console.print("[yellow]No finding matched; nothing acknowledged.[/yellow]")
         raise SystemExit(1)
 
-    entries: List[Dict] = []
+    entries: list[dict] = []
     target = Path(output)
     if target.exists():
         try:
@@ -1209,14 +1270,18 @@ def explain_cmd(input, finding_id):
         f"  score={finding.score:.1f}  grade={escape(clean(finding.grade))}  "
         f"confidence={escape(clean(finding.confidence))}  samples={finding.sample_count}"
     )
-    grid = f"  grid={finding.periodicity.interval_grid:.0f}s" if finding.periodicity.interval_grid else ""
+    grid = (
+        f"  grid={finding.periodicity.interval_grid:.0f}s"
+        if finding.periodicity.interval_grid
+        else ""
+    )
     console.print(
         f"  mean_interval={finding.periodicity.mean_interval:.1f}s  "
-        f"cv={finding.periodicity.cv:.4f}  jitter_ratio={finding.periodicity.jitter_ratio:.2f}{grid}"
+        f"cv={finding.periodicity.cv:.4f}  jitter_ratio={finding.periodicity.jitter_ratio:.2f}{grid}"  # noqa: E501
     )
     techniques = techniques_for(finding)
     console.print(
-        f"  fingerprint={fingerprint_of(finding)}  ATT&CK: {', '.join(t['id'] for t in techniques) or '-'}"
+        f"  fingerprint={fingerprint_of(finding)}  ATT&CK: {', '.join(t['id'] for t in techniques) or '-'}"  # noqa: E501
     )
 
     applied = [s for s in finding.signals.signals if s.applicable]
@@ -1239,79 +1304,24 @@ def explain_cmd(input, finding_id):
     console.print(table)
 
     allowlisted = any(
-        s.name == "destination_novelty" and "allowlisted" in s.evidence for s in finding.signals.signals
+        s.name == "destination_novelty" and "allowlisted" in s.evidence
+        for s in finding.signals.signals
     )
     if allowlisted:
-        console.print("  This destination is allowlisted; the score already reflects the 0.3x dampening.")
+        console.print(
+            "  This destination is allowlisted; the score already reflects the 0.3x dampening."
+        )
     else:
         console.print(
-            f"  Counterfactual: if this destination were allowlisted, the score would be ~{finding.score * 0.3:.1f}."
+            f"  Counterfactual: if this destination were allowlisted, the score would be ~{finding.score * 0.3:.1f}."  # noqa: E501
         )
-    console.print("[dim]Scores rank investigation candidates; they are not proof of compromise.[/dim]")
+    console.print(
+        "[dim]Scores rank investigation candidates; they are not proof of compromise.[/dim]"
+    )
 
 
 @main.command("campaigns")
 @click.argument("inputs", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--min-hosts", type=int, default=2, show_default=True, help="Distinct sources required")
-@click.option("--relax", is_flag=True, help="Fold IPs into /24 or /64 and hostnames into their parent domain")
-@click.option("-f", "--output-format", type=click.Choice(["table", "json", "markdown"]), default="table")
-@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None, help="Output file path")
-def campaigns_cmd(inputs, min_hosts, relax, output_format, output):
-    """Group saved findings by destination to spot infrastructure shared across hosts."""
-    findings: List[Finding] = []
-    for path in inputs:
-        findings.extend(_read_findings_file(path))
-    results = build_campaigns(findings, min_hosts=min_hosts, relax=relax)
-
-    if output_format == "json":
-        target = output or "campaigns.json"
-        payload = {"tool": "beacon-hunter", "campaigns": [c.to_dict() for c in results]}
-        Path(target).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        console.print(f"[green]Campaigns written to {target}[/green]")
-        return
-    if output_format == "markdown":
-        target = output or "campaigns.md"
-        lines = [
-            "| Destination | Hosts | Findings | Max | Avg | Interval (s) | ATT&CK |",
-            "| --- | --- | --- | --- | --- | --- | --- |",
-        ]
-        for campaign in results:
-            interval = campaign.interval_seconds
-            lines.append(
-                f"| {clean(campaign.key).replace('|', chr(92) + '|')} | {len(campaign.hosts)} | {len(campaign.findings)} | "
-                f"{campaign.max_score:.1f} | {campaign.avg_score:.1f} | "
-                f"{interval if interval is not None else '-'} | {', '.join(campaign.techniques) or '-'} |"
-            )
-        Path(target).write_text("\n".join(lines) + "\n", encoding="utf-8")
-        console.print(f"[green]Campaigns written to {target}[/green]")
-        return
-
-    if not results:
-        console.print("[yellow]No destination is shared by enough distinct sources.[/yellow]")
-        return
-    table = Table(title="Shared-infrastructure campaigns", show_lines=True)
-    table.add_column("Destination")
-    table.add_column("Hosts", justify="right")
-    table.add_column("Max", justify="right")
-    table.add_column("Confidence")
-    table.add_column("Interval", justify="right")
-    table.add_column("ATT&CK")
-    for campaign in results:
-        confidence = ", ".join(f"{name}:{count}" for name, count in sorted(campaign.confidence.items()))
-        interval = campaign.interval_seconds
-        table.add_row(
-            escape(clean(campaign.key)),
-            str(len(campaign.hosts)),
-            f"{campaign.max_score:.1f}",
-            escape(confidence),
-            f"{interval:g}s" if interval is not None else "-",
-            escape(", ".join(campaign.techniques) or "-"),
-        )
-    console.print(table)
-    console.print(
-        "[dim]A shared destination is a campaign candidate; it is not proof of a shared actor.[/dim]"
-    )
-
-
-if __name__ == "__main__":
-    main()
+@click.option(
+    "--min-hosts", type=int, default=2, show_default=True, help="Distinct sources required"
+)
