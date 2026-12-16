@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import math
 from typing import Any
@@ -134,10 +135,8 @@ _DELIMITER_CANDIDATES = ",;\t|"
 # The stdlib default (128 KiB) aborts parsing on a single long cell such as a
 # verbose user-agent or an embedded payload dump. Raise it, but keep a bound.
 _MAX_CSV_FIELD = 1 << 20  # 1 MiB
-try:  # pragma: no cover - depends on the platform C long width
+with contextlib.suppress(OverflowError, ValueError):  # pragma: no cover - depends on the platform C long width
     csv.field_size_limit(_MAX_CSV_FIELD)
-except (OverflowError, ValueError):  # pragma: no cover
-    pass
 
 MAX_PORT = 65535
 
