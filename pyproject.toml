@@ -1,1 +1,49 @@
-PLACEHOLDER
+[project]
+name = "beacon-hunter"
+version = "0.16.1"
+description = "Detect periodic C2-like beacons in network flows."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = [
+    "click>=8.0",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.17",
+    "mypy>=1.10",
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[project.scripts]
+beacon-hunter = "beacon_hunter.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["beacon_hunter*"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = false
+
+[tool.pytest.ini_options]
+addopts = "--cov=beacon_hunter --cov-report=term-missing --cov-fail-under=80"
+minversion = "7.0"
+
+[tool.coverage.run]
+source = ["beacon_hunter"]
+branch = true
