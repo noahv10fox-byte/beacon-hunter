@@ -1,3 +1,12 @@
+[0.14.0] - 2026-12-16
+
+### Added
+- New detection signal `protocol_anomaly`: flags beacons over non-standard transport protocols.
+- Tests for the new signal in `tests/test_protocol_anomaly.py`.
+
+### Changed
+- Bumped version to 0.14.0.
+
 [0.13.0] - 2026-12-16
 
 ### Added
