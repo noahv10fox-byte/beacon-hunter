@@ -861,4 +861,24 @@ def compute_signals(
         )
     )
 
+    # 18. Raw-IP destination: beacons that call a bare IP address instead of a
+    # hostname are unusual for user-driven traffic and harder to attribute.
+    raw_ip = False
+    raw_ip_evidence = "destination is a hostname"
+    try:
+        ipaddress.ip_address(dst)
+        raw_ip = True
+        raw_ip_evidence = f"destination is a raw IP address ({dst})"
+    except ValueError:
+        raw_ip = False
+    ss.signals.append(
+        Signal(
+            name="raw_ip_destination",
+            score=35.0 if raw_ip else 0.0,
+            weight=0.04,
+            evidence=raw_ip_evidence,
+            applicable=raw_ip,
+        )
+    )
+
     return ss

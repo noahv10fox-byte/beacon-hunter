@@ -1,3 +1,12 @@
+[0.16.2] - 2026-12-16
+
+### Added
+- New detection signal `raw_ip_destination`: flags beacons whose destination
+  is a bare IP address rather than a hostname.
+
+### Changed
+- Bumped version to 0.16.2.
+
 [0.16.1] - 2026-12-16
 
 ### Fixed
