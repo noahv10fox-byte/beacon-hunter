@@ -9,6 +9,7 @@ dependencies = [
     "click>=8.0",
     "rich>=13.0",
     "publicsuffixlist>=1.0",
+    "PyYAML>=6.0",
 ]
 
 [project.optional-dependencies]
