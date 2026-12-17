@@ -18,6 +18,13 @@ from __future__ import annotations
 
 import re
 
+# Complete ANSI/OSC escape sequences, including CSI color codes and OSC title sets.
+_ANSI_ESCAPE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])"
+)
+# Zero-width and other invisible format characters that can hide text.
+_ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u2060\ufeff]")
+
 # C0 control characters except tab/newline are always unsafe; DEL too.
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # C1 control range (U+0080..U+009F) and common bidi overrides/isolates.
@@ -33,9 +40,12 @@ def clean(value, max_len: int = MAX_FIELD_LEN) -> str:
     if value is None:
         return ""
     s = str(value)
+    # Drop complete ANSI/OSC escape sequences before removing stray control bytes.
+    s = _ANSI_ESCAPE.sub("", s)
     s = _CONTROL.sub("", s)
     s = _C1_AND_BIDI.sub("", s)
+    s = _ZERO_WIDTH.sub("", s)
     s = _WS.sub(" ", s).strip()
-    if max_len and len(s) > max_len:
-        s = s[:max_len] + "…"
+    if max_len and len(s) > max_lens:
+        s = s[:max_len] + "․"
     return s

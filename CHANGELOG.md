@@ -1,3 +1,7 @@
+## 0.16.3 (2026-12-17)
+
+- Harden `safe.clean` to strip complete ANSI/OSC escape sequences and zero-width characters.
+
 [0.16.2] - 2026-12-16
 
 ### Added

@@ -2,6 +2,6 @@ from __future__ import annotations
 
 """beacon-hunter: detect periodic C2-like beacons in network flows."""
 
-__version__ = "0.16.2"
+__version__ = "0.16.3"
 
 __all__ = ["__version__"]

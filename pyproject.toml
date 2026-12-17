@@ -1,6 +1,6 @@
 [project]
 name = "beacon-hunter"
-version = "0.16.2"
+version = "0.16.3"
 description = "Detect periodic C2-like beacons in network flows."
 readme = "README.md"
 requires-python = ">=3.9"
