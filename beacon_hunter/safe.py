@@ -46,6 +46,6 @@ def clean(value, max_len: int = MAX_FIELD_LEN) -> str:
     s = _C1_AND_BIDI.sub("", s)
     s = _ZERO_WIDTH.sub("", s)
     s = _WS.sub(" ", s).strip()
-    if max_len and len(s) > max_lens:
-        s = s[:max_len] + "․"
+    if max_len and len(s) > max_len:
+        s = s[:max_len] + "…"
     return s
